@@ -77,7 +77,7 @@ export function ReviewComparison({
 从 Univer insider registry 安装本包及其 peer 依赖：
 
 ```sh
-pnpm add @univerkit/unit-comparison-viewer@rc --registry=https://insider-npm-registry.univer.work/
+pnpm add @univerkit/unit-comparison-viewer@rc
 ```
 
 ### Peer 依赖与运行环境

@@ -112,8 +112,8 @@ sequenceDiagram
 ## Install and prerequisites
 
 ```sh
-npm install --save-exact "@univerkit/binding-engine@rc" --registry=https://insider-npm-registry.univer.work/
-npm install "@univerjs-pro/collaboration-client-ui@^1.6.0" --registry=https://insider-npm-registry.univer.work/
+npm install --save-exact "@univerkit/binding-engine@rc"
+npm install "@univerjs-pro/collaboration-client-ui@^1.6.0"
 ```
 
 The three data binding packages are released together, with internal dependencies pinned to that exact release version. Above, `@rc` selects the current rc release and `--save-exact` records the resolved version in your application; for another channel, replace `@rc` with the same exact release version for each package. Univer/Pro dependencies still use `^1.6.0`.

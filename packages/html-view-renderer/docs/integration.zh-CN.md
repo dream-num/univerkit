@@ -14,8 +14,8 @@ npm pkg set type=module
 ```
 
 ```sh
-npm install --save-exact "@univerkit/binding-engine@rc" "@univerkit/html-view@rc" "@univerkit/html-view-renderer@rc" --registry=https://insider-npm-registry.univer.work/
-npm install "@univerjs-pro/collaboration-client@^1.6.0" "@univerjs-pro/collaboration-client-ui@^1.6.0" --registry=https://insider-npm-registry.univer.work/
+npm install --save-exact "@univerkit/binding-engine@rc" "@univerkit/html-view@rc" "@univerkit/html-view-renderer@rc"
+npm install "@univerjs-pro/collaboration-client@^1.6.0" "@univerjs-pro/collaboration-client-ui@^1.6.0"
 npm install -D "vite@^8" typescript @types/node
 ```
 

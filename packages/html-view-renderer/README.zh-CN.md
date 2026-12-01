@@ -17,7 +17,7 @@ HTML 数据绑定的整体设计和三个包的分工见[HTML 数据绑定概览
 ## 安装与运行条件
 
 ```sh
-npm install --save-exact "@univerkit/binding-engine@rc" "@univerkit/html-view@rc" "@univerkit/html-view-renderer@rc" --registry=https://insider-npm-registry.univer.work/
+npm install --save-exact "@univerkit/binding-engine@rc" "@univerkit/html-view@rc" "@univerkit/html-view-renderer@rc"
 ```
 
 三个包使用同一次发布的精确版本；上面的 `@rc` 选择 rc 通道，并将解析版本锁定到应用依赖。

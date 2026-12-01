@@ -9,7 +9,7 @@ HTML 数据绑定的整体设计和三个包的分工见[HTML 数据绑定概览
 ## 安装
 
 ```sh
-npm install --save-exact "@univerkit/html-view@rc" --registry=https://insider-npm-registry.univer.work/
+npm install --save-exact "@univerkit/html-view@rc"
 ```
 
 三个数据绑定包按同一版本一起发布，包间依赖锁定该次发布的精确版本。上面的 `@rc` 选择当前 rc 发布，`--save-exact` 将解析出的精确版本写入应用依赖；需要其他通道时，把 `@rc` 换成同一次发布的精确版本号。Univer/Pro 依赖仍使用 `^1.6.0`。

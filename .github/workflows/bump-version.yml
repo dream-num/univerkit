@@ -1,19 +1,33 @@
 name: Bump Release Version
-run-name: Bump version${{ inputs.html_binding_version && format(' html-binding@{0}', inputs.html_binding_version) || '' }}${{ inputs.unit_comparison_viewer_version && format(' unit-comparison-viewer@{0}', inputs.unit_comparison_viewer_version) || '' }}
+run-name: Bump ${{ inputs.target }} (${{ inputs.bump == 'custom' && inputs.custom_version || inputs.bump }})
 
-# Updates package.json versions for selected release units without requiring a local dev environment.
-# Leave any input empty to keep that release unit unchanged.
+# Updates package.json version for one release unit without requiring a local dev environment.
+# - patch / minor / major: only allowed when the current version is a stable X.Y.Z (zero ambiguity).
+# - custom: required when currently on a prerelease (e.g. 1.0.0-rc.1 -> 1.0.0-rc.2 or 1.0.0) or setting any explicit SemVer.
 
 on:
   workflow_dispatch:
     inputs:
-      html_binding_version:
-        description: "New version for html-binding (3-package fixed group); leave empty to skip"
-        required: false
-        type: string
-        default: ""
-      unit_comparison_viewer_version:
-        description: "New version for unit-comparison-viewer; leave empty to skip"
+      target:
+        description: "Release unit to update (html-binding = 3-package fixed group)"
+        required: true
+        type: choice
+        default: html-binding
+        options:
+          - html-binding
+          - unit-comparison-viewer
+      bump:
+        description: "patch / minor / major (stable versions only) or custom (explicit SemVer)"
+        required: true
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+          - custom
+      custom_version:
+        description: "Exact target SemVer (required only when bump=custom, e.g. 1.0.0-rc.2 or 1.0.0)"
         required: false
         type: string
         default: ""
@@ -34,9 +48,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      HTML_BINDING_VERSION: ${{ inputs.html_binding_version }}
-      UNIT_COMPARISON_VIEWER_VERSION: ${{ inputs.unit_comparison_viewer_version }}
-      BUMP_BRANCH: automation/bump-release-version
+      TARGET: ${{ inputs.target }}
+      BUMP: ${{ inputs.bump }}
+      CUSTOM_VERSION: ${{ inputs.custom_version }}
+      BUMP_BRANCH: automation/bump-${{ inputs.target }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Checkout main
@@ -50,60 +65,88 @@ jobs:
         with:
           node-version: 24
 
-      - name: Apply requested version updates
+      - name: Compute and apply next version
         id: apply
         run: |
           node --input-type=module -e '
             import {readFileSync, writeFileSync, appendFileSync} from "node:fs";
 
-            const semver = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(rc|beta)\.[0-9A-Za-z.-]+)?$/u;
-            const htmlVersion = (process.env.HTML_BINDING_VERSION || "").trim();
-            const viewerVersion = (process.env.UNIT_COMPARISON_VIEWER_VERSION || "").trim();
+            const target = process.env.TARGET;
+            const bump = process.env.BUMP;
+            const custom = (process.env.CUSTOM_VERSION || "").trim();
 
-            if (!htmlVersion && !viewerVersion) {
-              console.error("Provide at least one version to update.");
+            const targetFiles = {
+              "html-binding": [
+                "packages/binding-engine/package.json",
+                "packages/html-view/package.json",
+                "packages/html-view-renderer/package.json",
+              ],
+              "unit-comparison-viewer": [
+                "packages/unit-comparison-viewer/package.json",
+              ],
+            };
+
+            const files = targetFiles[target];
+            if (!files) {
+              console.error(`Unsupported target: ${target}`);
               process.exit(1);
             }
 
-            const updates = [];
-            if (htmlVersion) {
-              if (!semver.test(htmlVersion)) {
-                console.error(`Invalid html_binding_version: ${htmlVersion}`);
+            const current = JSON.parse(readFileSync(files[0], "utf8")).version;
+            const stablePattern = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/u;
+            const candidatePattern = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(alpha|beta|rc)\.[0-9A-Za-z.-]+)?$/u;
+
+            let next;
+            if (bump === "custom") {
+              if (!custom || !candidatePattern.test(custom)) {
+                console.error(`bump=custom requires a valid exact SemVer (X.Y.Z or -alpha/-beta/-rc); got "${custom}".`);
                 process.exit(1);
               }
-              updates.push({
-                label: `html-binding@${htmlVersion}`,
-                version: htmlVersion,
-                files: [
-                  "packages/binding-engine/package.json",
-                  "packages/html-view/package.json",
-                  "packages/html-view-renderer/package.json",
-                ],
-              });
-            }
-            if (viewerVersion) {
-              if (!semver.test(viewerVersion)) {
-                console.error(`Invalid unit_comparison_viewer_version: ${viewerVersion}`);
+              next = custom;
+            } else {
+              if (custom) {
+                console.error(`Leave custom_version empty when bump=${bump} (use bump=custom for explicit versions).`);
                 process.exit(1);
               }
-              updates.push({
-                label: `unit-comparison-viewer@${viewerVersion}`,
-                version: viewerVersion,
-                files: ["packages/unit-comparison-viewer/package.json"],
-              });
-            }
-
-            for (const group of updates) {
-              for (const file of group.files) {
-                const pkg = JSON.parse(readFileSync(file, "utf8"));
-                pkg.version = group.version;
-                writeFileSync(file, JSON.stringify(pkg, null, 2) + "\n", "utf8");
+              const match = stablePattern.exec(current);
+              if (!match) {
+                console.error(
+                  `Current version "${current}" is a prerelease. Automatic "${bump}" bump is ambiguous; select bump=custom and specify the exact target version.`,
+                );
+                process.exit(1);
               }
+              let [major, minor, patch] = match.slice(1).map(Number);
+              if (bump === "major") {
+                major += 1; minor = 0; patch = 0;
+              } else if (bump === "minor") {
+                minor += 1; patch = 0;
+              } else if (bump === "patch") {
+                patch += 1;
+              } else {
+                console.error(`Unsupported bump: ${bump}`);
+                process.exit(1);
+              }
+              next = `${major}.${minor}.${patch}`;
             }
 
-            const summary = updates.map(u => u.label).join(", ");
-            appendFileSync(process.env.GITHUB_OUTPUT, `summary=${summary}\n`);
-            console.log(`Updated versions: ${summary}`);
+            if (next === current) {
+              console.error(`Target version "${next}" equals current version "${current}".`);
+              process.exit(1);
+            }
+
+            for (const file of files) {
+              const pkg = JSON.parse(readFileSync(file, "utf8"));
+              pkg.version = next;
+              writeFileSync(file, JSON.stringify(pkg, null, 2) + "\n", "utf8");
+            }
+
+            const summary = `${target}@${next}`;
+            appendFileSync(process.env.GITHUB_OUTPUT, `summary=${summary}\nnext=${next}\n`);
+            appendFileSync(
+              process.env.GITHUB_STEP_SUMMARY,
+              `## Version Bump\n\n- Target: \`${target}\`\n- Transition: \`${current}\` -> \`${next}\`\n`,
+            );
+            console.log(`Updated ${target}: ${current} -> ${next}`);
           '
 
       - name: Commit, open PR, and enable squash auto-merge
@@ -111,11 +154,6 @@ jobs:
           SUMMARY: ${{ steps.apply.outputs.summary }}
         run: |
           set -euo pipefail
-          if git diff --quiet; then
-            echo "No version changes detected; exiting."
-            exit 0
-          fi
-
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -C "$BUMP_BRANCH"
