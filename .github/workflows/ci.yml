@@ -35,19 +35,18 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Verify release-units.json covers all public packages
+      - name: Verify release-units.json covers all public workspace packages
         run: |
           node --input-type=module -e '
-            import {readdirSync, readFileSync} from "node:fs";
+            import {execFileSync} from "node:child_process";
+            import {readFileSync} from "node:fs";
+            import {relative} from "node:path";
             const units = JSON.parse(readFileSync(".github/release-units.json", "utf8"));
             const assigned = new Set(Object.values(units).flat());
-            const missing = readdirSync("packages", {withFileTypes: true})
-              .filter(d => d.isDirectory())
-              .map(d => `packages/${d.name}`)
-              .filter(dir => {
-                try { return JSON.parse(readFileSync(`${dir}/package.json`, "utf8")).private !== true; }
-                catch { return false; }
-              })
+            const pkgs = JSON.parse(execFileSync("pnpm", ["m", "ls", "--json", "--depth", "-1"], {encoding: "utf8"}));
+            const missing = pkgs
+              .filter(p => p.private !== true)
+              .map(p => (relative(process.cwd(), p.path).replace(/\\/g, "/") || "."))
               .filter(dir => !assigned.has(dir));
             if (missing.length > 0) {
               console.error(`Unassigned public package(s) missing from .github/release-units.json: ${missing.join(", ")}`);
