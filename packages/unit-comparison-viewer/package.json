@@ -10,7 +10,6 @@
   },
   "files": [
     "lib",
-    "docs",
     "styles.css",
     "README.md",
     "README.zh-CN.md",
@@ -29,11 +28,15 @@
       "import": "./lib/es/index.js",
       "require": "./lib/cjs/index.cjs"
     },
-    "./styles.css": "./styles.css"
+    "./styles.css": "./styles.css",
+    "./locale/*": {
+      "types": "./lib/types/locale/*.d.ts",
+      "import": "./lib/es/locale/*.js",
+      "require": "./lib/cjs/locale/*.cjs"
+    }
   },
   "publishConfig": {
-    "access": "public",
-    "registry": "https://insider-npm-registry.univer.work/"
+    "access": "public"
   },
   "scripts": {
     "build": "pnpm run release:build",

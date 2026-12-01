@@ -17,7 +17,7 @@ Source editing, AI generation, file storage, and navigation belong to the applic
 ## Installation and requirements
 
 ```sh
-npm install --save-exact "@univerkit/binding-engine@rc" "@univerkit/html-view@rc" "@univerkit/html-view-renderer@rc" --registry=https://insider-npm-registry.univer.work/
+npm install --save-exact "@univerkit/binding-engine@rc" "@univerkit/html-view@rc" "@univerkit/html-view-renderer@rc"
 ```
 
 Use the same exact release for all three packages. The `@rc` tag selects the rc channel and records the resolved version in application dependencies.

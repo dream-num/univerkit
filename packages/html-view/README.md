@@ -9,7 +9,7 @@ For the overall design of HTML data binding and how the three packages divide th
 ## Install
 
 ```sh
-npm install --save-exact "@univerkit/html-view@rc" --registry=https://insider-npm-registry.univer.work/
+npm install --save-exact "@univerkit/html-view@rc"
 ```
 
 The three data binding packages are released together, with internal dependencies pinned to that exact release version. Above, `@rc` selects the current rc release and `--save-exact` records the resolved version in your application; for another channel, replace `@rc` with the same exact release version for each package. Univer/Pro dependencies still use `^1.6.0`.

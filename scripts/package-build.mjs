@@ -1,4 +1,4 @@
-import { readFile, rm } from "node:fs/promises";
+import { access, readdir, readFile, rm } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "vite";
@@ -7,11 +7,29 @@ import { dts } from "rolldown-plugin-dts";
 // Keep SDK, React, and runtime dependencies external: consumers supply their own instances.
 const external = (id) => !id.startsWith(".") && !isAbsolute(id) && !id.startsWith("\0");
 
+async function discoverLocaleEntries(srcDir) {
+  const localeDir = join(srcDir, "locale");
+  try {
+    await access(localeDir);
+  } catch {
+    return {};
+  }
+  const files = (await readdir(localeDir)).filter((f) => f.endsWith(".ts")).sort();
+  const entries = {};
+  for (const file of files) {
+    const base = file.slice(0, -3);
+    entries[`locale/${base}`] = join(localeDir, file);
+  }
+  return entries;
+}
+
 export async function buildPackage(root = process.cwd()) {
   root = resolve(root);
   const manifest = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
   const srcDir = join(root, "src");
   const entry = join(srcDir, "index.ts");
+  const localeEntries = await discoverLocaleEntries(srcDir);
+  const allEntries = { index: entry, ...localeEntries };
 
   await rm(join(root, "lib"), { recursive: true, force: true });
   await rm(join(root, "dist"), { recursive: true, force: true });
@@ -49,7 +67,7 @@ export async function buildPackage(root = process.cwd()) {
       ...common.build,
       outDir: join(root, "lib/es"),
       lib: {
-        entry,
+        entry: allEntries,
         formats: ["es"],
       },
       rolldownOptions: {
@@ -71,7 +89,7 @@ export async function buildPackage(root = process.cwd()) {
       ...common.build,
       outDir: join(root, "lib/cjs"),
       lib: {
-        entry,
+        entry: allEntries,
         formats: ["cjs"],
       },
       rolldownOptions: {
@@ -104,7 +122,7 @@ export async function buildPackage(root = process.cwd()) {
     build: {
       ...common.build,
       outDir: join(root, "lib/types"),
-      lib: { entry: { index: entry }, formats: ["es"] },
+      lib: { entry: allEntries, formats: ["es"] },
       rolldownOptions: { external, output: { entryFileNames: "[name].js" } },
     },
   });

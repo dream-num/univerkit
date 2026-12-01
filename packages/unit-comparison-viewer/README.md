@@ -78,7 +78,7 @@ When mounted inside a height-constrained flex or grid container, the viewer rend
 Install the package from the Univer insider registry along with its peer dependencies:
 
 ```sh
-pnpm add @univerkit/unit-comparison-viewer@rc --registry=https://insider-npm-registry.univer.work/
+pnpm add @univerkit/unit-comparison-viewer@rc
 ```
 
 ### Peer dependencies and supported environments
