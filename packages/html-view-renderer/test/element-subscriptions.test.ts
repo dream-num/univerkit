@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { CellState, RangeState } from "@univerkit/binding-engine";
 import type { BindingDataClient, HtmlRangeReference } from "../src/shared/client-types.js";
-import { mountHtmlView } from "../src/dom.js";
+import { mountHtmlView } from "../src/index.js";
 
 let mounted: ReturnType<typeof mountHtmlView> | undefined;
 const tick = async () => {

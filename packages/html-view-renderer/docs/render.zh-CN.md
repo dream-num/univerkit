@@ -8,7 +8,7 @@
 `loadEngine` 的完整实现见集成指南；它不是 SDK 自动猜测的连接配置。
 
 ```ts
-import { renderHtmlView, type RenderHtmlViewOptions } from "@univerkit/html-view-renderer/render";
+import { renderHtmlView, type RenderHtmlViewOptions } from "@univerkit/html-view-renderer";
 
 export async function loadPreview(
   container: HTMLElement,

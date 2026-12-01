@@ -12,7 +12,7 @@ Set `locale: "zh-CN"` or `"en-US"` (default) when calling `renderHtmlView`. The 
 This function accepts an existing view. The application supplies names; fixed names here illustrate the return shape.
 
 ```ts
-import type { HtmlViewHandle } from "@univerkit/html-view-renderer/render";
+import type { HtmlViewHandle } from "@univerkit/html-view-renderer";
 
 export async function inspectBudget(view: HtmlViewHandle) {
   await view.inspect.open({

@@ -1,28 +1,31 @@
-# Release
+# Release Guide
 
-How packages in this repository are versioned and published.
+UniverKit uses a two-stage **Insider -> Public Promote** release pipeline with immutable Git tags created only after public npm promotion succeeds.
 
-## Versioning
+## Release Units
 
-Changesets drive versions and changelogs:
+| Target (`target`)        | Packages                                                                                                   | Immutable Release Tag               |
+| :----------------------- | :--------------------------------------------------------------------------------------------------------- | :---------------------------------- |
+| `html-binding`           | `@univerkit/binding-engine`, `@univerkit/html-view`, `@univerkit/html-view-renderer` (fixed version group) | `html-binding-v<version>`           |
+| `unit-comparison-viewer` | `@univerkit/unit-comparison-viewer`                                                                        | `unit-comparison-viewer-v<version>` |
 
-1. Every pull request that changes a package adds a changeset with `pnpm changeset`.
-2. Before a release, run `pnpm changeset version` on a branch. It bumps the affected packages,
-   writes their `CHANGELOG.md`, and consumes the changesets. Open a pull request with the result and
-   merge it into `main`.
-3. Packages listed under `fixed` in `.changeset/config.json` always share one version.
+## Release Channels (`Release to Insider NPM`)
 
-The repository is in prerelease mode (`.changeset/pre.json`), so versions take the form
-`X.Y.Z-rc.N` and publish under the `rc` dist-tag. Run `pnpm changeset pre exit` before the
-`changeset version` that should produce a stable release.
+| `channel`   | Allowed Branch        | `version` Semantics                                                 | Promotable to Public npm |
+| :---------- | :-------------------- | :------------------------------------------------------------------ | :----------------------- |
+| `candidate` | `main` or `release/*` | **Assert**: must match `package.json` (`X.Y.Z`, `-rc.N`, `-beta.N`) | **Yes**                  |
+| `insiders`  | `main` only           | **Override**: `X.Y.Z-insiders.<suffix>`                             | **No**                   |
+| `dev`       | Feature branch only   | **Override**: `X.Y.Z-dev.<suffix>`                                  | **No**                   |
 
-## Publishing
+## Publishing & Promoting a Candidate Release
 
-Packages publish to the registry in each package's `publishConfig.registry`.
-
-1. Open **Actions → Release → Run workflow** on `main` with `dry_run` enabled. The run checks, tests,
-   and packs every package, and uploads the tarballs for review.
-2. Run it again with `dry_run` disabled. It publishes every package whose version is not yet in the
-   registry and pushes a Git tag for each, such as `@univerkit/html-view@1.0.0-rc.1`.
-
-The workflow authenticates with the organization `NPM_TOKEN` secret.
+1. **Bump versions in code**: Manually dispatch `.github/workflows/bump-version.yml` (`Bump Release Version`) from `main` — fill in the version for `html_binding_version` and/or `unit_comparison_viewer_version` (leave empty to skip) and let the automated PR merge to `main`.
+2. **Publish candidate to Insider NPM**:
+   - Manually dispatch `.github/workflows/release.yml` (`Release to Insider NPM`) with `target`, `channel: candidate`, and exact `version`.
+   - The workflow builds, tests, packs, publishes to `https://insider-npm-registry.univer.work/`, and uploads `insider-release-v1-<attempt>` (`insider-receipt.json`). **No Git tag is created at this stage.**
+3. **Verify from Insider NPM**:
+   - Install and smoke-test the candidate packages from Insider NPM.
+   - If a defect is found: ask an organization maintainer to unpublish the version slot from Insider NPM -> fix the code keeping the same version (on `main`, or on an on-demand `release/<version>` branch if `main` has unrelated commits) -> re-run Step 2.
+4. **Promote to Public npm**:
+   - Dispatch `.github/workflows/promote-public.yml` (`Promote Public NPM`) from `main` with `target` and `version`.
+   - The workflow resolves the latest valid Insider receipt, verifies exact tarball SHA-512 digests, publishes to `https://registry.npmjs.org/` via GitHub-hosted runner + npm OIDC Trusted Publisher (with Provenance), and creates the immutable tag `<target>-v<version>` at the exact verified commit.

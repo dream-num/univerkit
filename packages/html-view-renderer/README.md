@@ -31,7 +31,7 @@ The [complete integration guide](docs/integration.md) supplies Engine loading, a
 This function shows the three required inputs. The application implements `loadEngine` using its authorization and service configuration.
 
 ```ts
-import { renderHtmlView, type RenderHtmlViewOptions } from "@univerkit/html-view-renderer/render";
+import { renderHtmlView, type RenderHtmlViewOptions } from "@univerkit/html-view-renderer";
 
 export function createPreview(
   container: HTMLElement,

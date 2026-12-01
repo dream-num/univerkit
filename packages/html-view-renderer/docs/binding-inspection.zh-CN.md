@@ -12,7 +12,7 @@ Inspector 是 `renderHtmlView` 的内置能力。应用通过 `view.inspect.open
 下面的函数接收已创建的 view。名称数据由应用提供；这个例子用固定名称演示返回结构。
 
 ```ts
-import type { HtmlViewHandle } from "@univerkit/html-view-renderer/render";
+import type { HtmlViewHandle } from "@univerkit/html-view-renderer";
 
 export async function inspectBudget(view: HtmlViewHandle) {
   await view.inspect.open({

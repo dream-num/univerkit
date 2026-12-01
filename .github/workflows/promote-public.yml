@@ -1,0 +1,153 @@
+name: Promote Public NPM
+run-name: Promote ${{ inputs.target }}@${{ inputs.version }}
+
+# Promotes a verified Insider NPM candidate to public npmjs.org.
+# - Runs on GitHub-hosted public runner (ubuntu-latest) for npm OIDC Provenance.
+# - Resolves the latest valid insider-receipt.json on main or release/* without pre-tagging.
+# - Creates the immutable Git tag (<target>-v<version>) ONLY AFTER public promotion succeeds.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Release unit to promote to public npm"
+        required: true
+        type: choice
+        default: html-binding
+        options:
+          - html-binding
+          - unit-comparison-viewer
+      version:
+        description: "Exact candidate version already verified on Insider NPM (e.g. 1.0.0-rc.1 or 1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: promote-public-npm-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install npm with OIDC dist-tag support
+        working-directory: ${{ runner.temp }}
+        run: npm install --global npm@11.21.0 --registry=https://registry.npmjs.org/ --ignore-scripts --userconfig=/dev/null
+
+      - name: Build static producer policy for target and channel
+        id: policy
+        env:
+          TARGET: ${{ inputs.target }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            DIST_TAG="latest"
+          elif [[ "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(rc|beta)\.[0-9A-Za-z.-]+$ ]]; then
+            DIST_TAG="${BASH_REMATCH[4]}"
+          else
+            echo "Version must be a promotable SemVer (X.Y.Z, -rc.<n>, or -beta.<n>); got $RELEASE_VERSION" >&2
+            exit 1
+          fi
+
+          if [[ "$TARGET" == "html-binding" ]]; then
+            POLICY=$(node -e '
+              const tag = process.argv[1];
+              console.log(JSON.stringify({
+                repository: "dream-num/univerkit",
+                workflow: ".github/workflows/release.yml",
+                event: "workflow_dispatch",
+                allowedRefs: ["refs/heads/main", "refs/heads/release/*"],
+                publishJob: "publish",
+                versionPackage: "@univerkit/binding-engine",
+                packages: [
+                  { name: "@univerkit/binding-engine", tag },
+                  { name: "@univerkit/html-view", tag },
+                  { name: "@univerkit/html-view-renderer", tag }
+                ]
+              }));
+            ' "$DIST_TAG")
+          elif [[ "$TARGET" == "unit-comparison-viewer" ]]; then
+            POLICY=$(node -e '
+              const tag = process.argv[1];
+              console.log(JSON.stringify({
+                repository: "dream-num/univerkit",
+                workflow: ".github/workflows/release.yml",
+                event: "workflow_dispatch",
+                allowedRefs: ["refs/heads/main", "refs/heads/release/*"],
+                publishJob: "publish",
+                versionPackage: "@univerkit/unit-comparison-viewer",
+                packages: [
+                  { name: "@univerkit/unit-comparison-viewer", tag }
+                ]
+              }));
+            ' "$DIST_TAG")
+          else
+            echo "Unsupported target: $TARGET" >&2
+            exit 1
+          fi
+          echo "producer=$POLICY" >> "$GITHUB_OUTPUT"
+
+      - id: source
+        name: Resolve latest valid Insider receipt for version
+        uses: dream-num/release-actions/resolve-npm-source-run@v1
+        with:
+          repository: ${{ github.repository }}
+          workflow: release.yml
+          version: ${{ inputs.version }}
+          producer: ${{ steps.policy.outputs.producer }}
+
+      - name: Promote verified Insider tarballs to public npm
+        uses: dream-num/release-actions/promote-npm@v1
+        env:
+          INSIDER_TOKEN: ${{ secrets.NPM_TOKEN }}
+        with:
+          batch: ${{ steps.source.outputs.batch }}
+          mode: submit
+
+      - name: Upload promotion evidence (no tarballs)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-promotion-${{ inputs.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .promotion/batch/batch-result.json
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Checkout repository for immutable release tagging
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create and push immutable release tag
+        env:
+          TARGET_TAG: ${{ inputs.target }}-v${{ inputs.version }}
+          TARGET_COMMIT: ${{ steps.source.outputs.commit }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git rev-parse -q --verify "refs/tags/${TARGET_TAG}" >/dev/null; then
+            EXISTING=$(git rev-list -n 1 "refs/tags/${TARGET_TAG}")
+            if [[ "$EXISTING" != "$TARGET_COMMIT" ]]; then
+              echo "Tag ${TARGET_TAG} already exists at ${EXISTING}, expected ${TARGET_COMMIT}." >&2
+              exit 1
+            fi
+            echo "Tag ${TARGET_TAG} already points to ${TARGET_COMMIT}; skipping."
+            exit 0
+          fi
+          git tag -a "$TARGET_TAG" "$TARGET_COMMIT" -m "Release ${TARGET_TAG}"
+          git push origin "refs/tags/${TARGET_TAG}"

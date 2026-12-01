@@ -1,44 +1,79 @@
-name: Release
-run-name: Release${{ inputs.dry_run && ' (dry run)' || '' }}
+name: Release to Insider NPM
+run-name: Release (${{ inputs.channel }}) ${{ inputs.target }}@${{ inputs.version }}
+
+# Unified release entrypoint for UniverKit NPM packages.
+# - candidate: asserts package.json === version (latest / rc / beta), eligible for Promote.
+# - insiders:  overrides version from main for internal testing (never promotable).
+# - dev:       overrides version from a feature branch (never promotable).
+# Never creates a Git tag; immutable tags are created only after Promote Public NPM succeeds.
 
 on:
   workflow_dispatch:
     inputs:
-      dry_run:
-        description: Run every check and pack the packages without publishing or tagging.
+      target:
+        description: "Release unit to publish (html-binding = 3-package fixed group)"
         required: true
-        type: boolean
-        default: true
+        type: choice
+        default: html-binding
+        options:
+          - html-binding
+          - unit-comparison-viewer
+      channel:
+        description: "candidate (校验 package.json，可提升公网) | insiders (仅 main 覆写) | dev (仅功能分支覆写)"
+        required: true
+        type: choice
+        default: candidate
+        options:
+          - candidate
+          - insiders
+          - dev
+      version:
+        description: "candidate 填 package.json 精确版本做校验；insiders/dev 填覆写版本（如 1.0.0-insiders.1）"
+        required: true
+        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: release
+  group: release-insider-${{ inputs.target }}-${{ inputs.channel }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  release:
+  publish:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-
     steps:
-      - name: Require main
-        if: github.ref != 'refs/heads/main'
+      - name: Resolve target package directories
+        id: target
+        env:
+          TARGET: ${{ inputs.target }}
         run: |
-          echo "Release runs from main only." >&2
-          exit 1
+          set -euo pipefail
+          case "$TARGET" in
+            html-binding)
+              echo "packages=packages/binding-engine,packages/html-view,packages/html-view-renderer" >> "$GITHUB_OUTPUT"
+              ;;
+            unit-comparison-viewer)
+              echo "packages=packages/unit-comparison-viewer" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "Unsupported target: $TARGET" >&2
+              exit 1
+              ;;
+          esac
 
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
@@ -46,32 +81,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Check
+      - name: Check and build
         run: pnpm check
 
       - name: Test
         run: pnpm test
 
-      - name: Pack packages
-        run: pnpm -r --filter "./packages/*" pack --pack-destination "$RUNNER_TEMP/tarballs"
-
-      - name: Upload packed packages
-        uses: actions/upload-artifact@v6
-        with:
-          name: packages-${{ github.sha }}
-          path: ${{ runner.temp }}/tarballs/*.tgz
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Publish and tag
-        if: ${{ !inputs.dry_run }}
+      - name: Pack, verify, publish to Insider NPM, and upload receipt
+        uses: dream-num/release-actions/publish-npm-insider@v1
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          set -euo pipefail
-          test -n "$NODE_AUTH_TOKEN" || { echo "NPM_TOKEN is required." >&2; exit 1; }
-          printf '%s\n' '//insider-npm-registry.univer.work/:_authToken=${NODE_AUTH_TOKEN}' >> "$HOME/.npmrc"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          pnpm changeset publish
-          git push origin --tags
+          INSIDER_TOKEN: ${{ secrets.NPM_TOKEN }}
+        with:
+          packages: ${{ steps.target.outputs.packages }}
+          channel: ${{ inputs.channel }}
+          version: ${{ inputs.version }}

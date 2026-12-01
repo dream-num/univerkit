@@ -48,7 +48,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     throw new Error("Usage: node scripts/build.mjs [--iframe-only]");
   }
   const iframeOnly = args[0] === "--iframe-only";
-  if (!iframeOnly) await rm(join(packageRoot, "dist"), { recursive: true, force: true });
+  if (!iframeOnly) await rm(join(packageRoot, "lib"), { recursive: true, force: true });
   await buildIframeProgram();
   if (!iframeOnly) await buildPackage(packageRoot);
 }

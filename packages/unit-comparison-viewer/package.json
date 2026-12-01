@@ -9,7 +9,7 @@
     "directory": "packages/unit-comparison-viewer"
   },
   "files": [
-    "dist",
+    "lib",
     "docs",
     "styles.css",
     "README.md",
@@ -17,14 +17,17 @@
     "CHANGELOG.md"
   ],
   "type": "module",
-  "module": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "sideEffects": [
+    "./styles.css"
+  ],
+  "main": "./lib/cjs/index.cjs",
+  "module": "./lib/es/index.js",
+  "types": "./lib/types/index.d.ts",
   "exports": {
     ".": {
-      "import": {
-        "types": "./dist/index.d.ts",
-        "default": "./dist/index.js"
-      }
+      "types": "./lib/types/index.d.ts",
+      "import": "./lib/es/index.js",
+      "require": "./lib/cjs/index.cjs"
     },
     "./styles.css": "./styles.css"
   },
@@ -36,7 +39,7 @@
     "build": "pnpm run release:build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "release:build": "node scripts/build.mjs"
+    "release:build": "node ../../scripts/package-build.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",
