@@ -1,0 +1,146 @@
+name: Bump Release Version
+run-name: Bump version${{ inputs.html_binding_version && format(' html-binding@{0}', inputs.html_binding_version) || '' }}${{ inputs.unit_comparison_viewer_version && format(' unit-comparison-viewer@{0}', inputs.unit_comparison_viewer_version) || '' }}
+
+# Updates package.json versions for selected release units without requiring a local dev environment.
+# Leave any input empty to keep that release unit unchanged.
+
+on:
+  workflow_dispatch:
+    inputs:
+      html_binding_version:
+        description: 'New version for html-binding (3-package fixed group); leave empty to skip'
+        required: false
+        type: string
+        default: ''
+      unit_comparison_viewer_version:
+        description: 'New version for unit-comparison-viewer; leave empty to skip'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: bump-release-version
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      HTML_BINDING_VERSION: ${{ inputs.html_binding_version }}
+      UNIT_COMPARISON_VIEWER_VERSION: ${{ inputs.unit_comparison_viewer_version }}
+      BUMP_BRANCH: automation/bump-release-version
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Apply requested version updates
+        id: apply
+        run: |
+          node --input-type=module -e '
+            import {readFileSync, writeFileSync, appendFileSync} from "node:fs";
+
+            const semver = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(rc|beta)\.[0-9A-Za-z.-]+)?$/u;
+            const htmlVersion = (process.env.HTML_BINDING_VERSION || "").trim();
+            const viewerVersion = (process.env.UNIT_COMPARISON_VIEWER_VERSION || "").trim();
+
+            if (!htmlVersion && !viewerVersion) {
+              console.error("Provide at least one version to update.");
+              process.exit(1);
+            }
+
+            const updates = [];
+            if (htmlVersion) {
+              if (!semver.test(htmlVersion)) {
+                console.error(`Invalid html_binding_version: ${htmlVersion}`);
+                process.exit(1);
+              }
+              updates.push({
+                label: `html-binding@${htmlVersion}`,
+                version: htmlVersion,
+                files: [
+                  "packages/binding-engine/package.json",
+                  "packages/html-view/package.json",
+                  "packages/html-view-renderer/package.json",
+                ],
+              });
+            }
+            if (viewerVersion) {
+              if (!semver.test(viewerVersion)) {
+                console.error(`Invalid unit_comparison_viewer_version: ${viewerVersion}`);
+                process.exit(1);
+              }
+              updates.push({
+                label: `unit-comparison-viewer@${viewerVersion}`,
+                version: viewerVersion,
+                files: ["packages/unit-comparison-viewer/package.json"],
+              });
+            }
+
+            for (const group of updates) {
+              for (const file of group.files) {
+                const pkg = JSON.parse(readFileSync(file, "utf8"));
+                pkg.version = group.version;
+                writeFileSync(file, JSON.stringify(pkg, null, 2) + "\n", "utf8");
+              }
+            }
+
+            const summary = updates.map(u => u.label).join(", ");
+            appendFileSync(process.env.GITHUB_OUTPUT, `summary=${summary}\n`);
+            console.log(`Updated versions: ${summary}`);
+          '
+
+      - name: Commit, open PR, and enable squash auto-merge
+        env:
+          SUMMARY: ${{ steps.apply.outputs.summary }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo "No version changes detected; exiting."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BUMP_BRANCH"
+          git add packages/*/package.json
+          git commit -m "chore(release): bump ${SUMMARY}"
+          git push --force-with-lease -u origin "$BUMP_BRANCH"
+
+          number="$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --head "$BUMP_BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [[ -z "$number" ]]; then
+            url="$(gh pr create \
+              --repo "$GITHUB_REPOSITORY" \
+              --base main \
+              --head "$BUMP_BRANCH" \
+              --title "chore(release): bump ${SUMMARY}" \
+              --body "Automated version bump for ${SUMMARY}.")"
+            number="$(gh pr view "$url" --repo "$GITHUB_REPOSITORY" --json number --jq .number)"
+          else
+            gh pr edit "$number" --repo "$GITHUB_REPOSITORY" \
+              --title "chore(release): bump ${SUMMARY}" \
+              --body "Automated version bump for ${SUMMARY}."
+          fi
+
+          gh pr merge "$number" \
+            --repo "$GITHUB_REPOSITORY" \
+            --auto \
+            --squash \
+            --delete-branch \
+            --match-head-commit "$(git rev-parse HEAD)" || echo "Auto-merge not enabled on this repository; PR #${number} is ready to merge."
