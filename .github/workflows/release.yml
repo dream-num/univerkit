@@ -5,8 +5,8 @@ run-name: Release (${{ inputs.channel }}) ${{ inputs.target }}
 # Operators only pick the target and channel; the exact version is resolved automatically
 # and displayed in the GitHub Actions job summary:
 # - candidate: reads exact version from package.json (promotable to public npm).
-# - insiders:  derives <X.Y.Z>-insiders.<YYYYMMDDHHmm>.<short-sha> from main (internal only).
-# - dev:       derives <X.Y.Z>-dev.<YYYYMMDDHHmm>.<short-sha> from a feature branch (internal only).
+# - insiders:  derives <X.Y.Z>-insiders.<YYYYMMDD>-<short-sha> from main (internal only).
+# - dev:       derives <X.Y.Z>-dev.<YYYYMMDD>-<short-sha> from a feature branch (internal only).
 # Never creates a Git tag; immutable tags are created only after Promote Public NPM succeeds.
 
 on:
@@ -97,14 +97,14 @@ jobs:
             }
 
             const now = new Date();
-            const stamp = now.toISOString().replace(/[-:T]/gu, "").slice(0, 12);
+            const dateStamp = now.toISOString().slice(0, 10).replace(/-/gu, "");
             let resolvedVersion;
             if (channel === "candidate") {
               resolvedVersion = pkgVersion;
             } else if (channel === "insiders") {
-              resolvedVersion = `${baseMatch[1]}-insiders.${stamp}.${shortSha}`;
+              resolvedVersion = `${baseMatch[1]}-insiders.${dateStamp}-${shortSha}`;
             } else if (channel === "dev") {
-              resolvedVersion = `${baseMatch[1]}-dev.${stamp}.${shortSha}`;
+              resolvedVersion = `${baseMatch[1]}-dev.${dateStamp}-${shortSha}`;
             } else {
               console.error(`Unsupported channel: ${channel}`);
               process.exit(1);
