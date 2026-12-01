@@ -1,10 +1,12 @@
 name: Release to Insider NPM
-run-name: Release (${{ inputs.channel }}) ${{ inputs.target }}@${{ inputs.version }}
+run-name: Release (${{ inputs.channel }}) ${{ inputs.target }}
 
 # Unified release entrypoint for UniverKit NPM packages.
-# - candidate: asserts package.json === version (latest / rc / beta), eligible for Promote.
-# - insiders:  overrides version from main for internal testing (never promotable).
-# - dev:       overrides version from a feature branch (never promotable).
+# Operators only pick the target and channel; the exact version is resolved automatically
+# and displayed in the GitHub Actions job summary:
+# - candidate: reads exact version from package.json (promotable to public npm).
+# - insiders:  derives <X.Y.Z>-insiders.<YYYYMMDDHHmm>.<short-sha> from main (internal only).
+# - dev:       derives <X.Y.Z>-dev.<YYYYMMDDHHmm>.<short-sha> from a feature branch (internal only).
 # Never creates a Git tag; immutable tags are created only after Promote Public NPM succeeds.
 
 on:
@@ -19,18 +21,14 @@ on:
           - html-binding
           - unit-comparison-viewer
       channel:
-        description: "candidate (assert package.json, promotable) | insiders (main override) | dev (feature branch override)"
+        description: "candidate (from package.json, promotable) | insiders (main snapshot) | dev (feature branch snapshot)"
         required: true
         type: choice
-        default: candidate
+        default: insiders
         options:
-          - candidate
           - insiders
+          - candidate
           - dev
-      version:
-        description: "Exact SemVer to assert (candidate) or override (insiders/dev, e.g. 1.0.0-insiders.1)"
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -44,25 +42,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Resolve target package directories
-        id: target
-        env:
-          TARGET: ${{ inputs.target }}
-        run: |
-          set -euo pipefail
-          case "$TARGET" in
-            html-binding)
-              echo "packages=packages/binding-engine,packages/html-view,packages/html-view-renderer" >> "$GITHUB_OUTPUT"
-              ;;
-            unit-comparison-viewer)
-              echo "packages=packages/unit-comparison-viewer" >> "$GITHUB_OUTPUT"
-              ;;
-            *)
-              echo "Unsupported target: $TARGET" >&2
-              exit 1
-              ;;
-          esac
-
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -78,6 +57,74 @@ jobs:
           node-version: 24
           cache: pnpm
 
+      - name: Resolve target packages and exact version
+        id: resolve
+        env:
+          TARGET: ${{ inputs.target }}
+          CHANNEL: ${{ inputs.channel }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          node --input-type=module -e '
+            import {appendFileSync, readFileSync} from "node:fs";
+
+            const target = process.env.TARGET;
+            const channel = process.env.CHANNEL;
+            const shortSha = (process.env.SHORT_SHA || "").slice(0, 7);
+
+            const targetMap = {
+              "html-binding": [
+                "packages/binding-engine",
+                "packages/html-view",
+                "packages/html-view-renderer",
+              ],
+              "unit-comparison-viewer": [
+                "packages/unit-comparison-viewer",
+              ],
+            };
+
+            const dirs = targetMap[target];
+            if (!dirs) {
+              console.error(`Unsupported target: ${target}`);
+              process.exit(1);
+            }
+
+            const primaryManifest = JSON.parse(readFileSync(`${dirs[0]}/package.json`, "utf8"));
+            const pkgVersion = primaryManifest.version;
+            const baseMatch = /^(\d+\.\d+\.\d+)/u.exec(pkgVersion);
+            if (!baseMatch) {
+              console.error(`Invalid base SemVer in ${dirs[0]}/package.json: ${pkgVersion}`);
+              process.exit(1);
+            }
+
+            const now = new Date();
+            const stamp = now.toISOString().replace(/[-:T]/gu, "").slice(0, 12);
+            let resolvedVersion;
+            if (channel === "candidate") {
+              resolvedVersion = pkgVersion;
+            } else if (channel === "insiders") {
+              resolvedVersion = `${baseMatch[1]}-insiders.${stamp}.${shortSha}`;
+            } else if (channel === "dev") {
+              resolvedVersion = `${baseMatch[1]}-dev.${stamp}.${shortSha}`;
+            } else {
+              console.error(`Unsupported channel: ${channel}`);
+              process.exit(1);
+            }
+
+            appendFileSync(
+              process.env.GITHUB_OUTPUT,
+              `packages=${dirs.join(",")}\nversion=${resolvedVersion}\n`,
+            );
+            appendFileSync(
+              process.env.GITHUB_STEP_SUMMARY,
+              `## Resolved Release Plan\n\n` +
+              `- Target: \`${target}\`\n` +
+              `- Channel: \`${channel}\`\n` +
+              `- Resolved Version: \`${resolvedVersion}\`\n` +
+              `- Packages: ${dirs.map(d => `\`${d}\``).join(", ")}\n\n`,
+            );
+            console.log(`Resolved ${target} (${channel}) -> ${resolvedVersion}`);
+          '
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -92,6 +139,6 @@ jobs:
         env:
           INSIDER_TOKEN: ${{ secrets.NPM_TOKEN }}
         with:
-          packages: ${{ steps.target.outputs.packages }}
+          packages: ${{ steps.resolve.outputs.packages }}
           channel: ${{ inputs.channel }}
-          version: ${{ inputs.version }}
+          version: ${{ steps.resolve.outputs.version }}
