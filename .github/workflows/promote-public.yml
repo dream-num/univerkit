@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'Release unit to promote to public npm'
+        description: "Release unit to promote to public npm"
         required: true
         type: choice
         default: html-binding
@@ -18,7 +18,7 @@ on:
           - html-binding
           - unit-comparison-viewer
       version:
-        description: 'Exact candidate version already verified on Insider NPM (e.g. 1.0.0-rc.1 or 1.0.0)'
+        description: "Exact candidate version already verified on Insider NPM (e.g. 1.0.0-rc.1 or 1.0.0)"
         required: true
         type: string
 

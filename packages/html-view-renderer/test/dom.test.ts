@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import type { CellState, CellValue } from "@univerkit/binding-engine";
-import { mountHtmlView } from "../src/dom.js";
+import { mountHtmlView } from "../src/index.js";
 import type { BindingDataClient } from "../src/shared/client-types.js";
 let mounted: ReturnType<typeof mountHtmlView> | undefined;
 const tick = async () => {

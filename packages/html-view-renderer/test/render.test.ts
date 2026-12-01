@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { renderHtmlView, type HtmlViewHandle } from "../src/render.js";
+import { renderHtmlView, type HtmlViewHandle } from "../src/index.js";
 import { inspectBindingDeclaration } from "../src/shared/inspection.js";
 import { createBindingEngineClient } from "../src/iframe/client.js";
 const releases: (() => void)[] = [];

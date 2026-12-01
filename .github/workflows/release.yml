@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'Release unit to publish (html-binding = 3-package fixed group)'
+        description: "Release unit to publish (html-binding = 3-package fixed group)"
         required: true
         type: choice
         default: html-binding
@@ -19,7 +19,7 @@ on:
           - html-binding
           - unit-comparison-viewer
       channel:
-        description: 'candidate (校验 package.json，可提升公网) | insiders (仅 main 覆写) | dev (仅功能分支覆写)'
+        description: "candidate (校验 package.json，可提升公网) | insiders (仅 main 覆写) | dev (仅功能分支覆写)"
         required: true
         type: choice
         default: candidate
@@ -28,7 +28,7 @@ on:
           - insiders
           - dev
       version:
-        description: 'candidate 填 package.json 精确版本做校验；insiders/dev 填覆写版本（如 1.0.0-insiders.1）'
+        description: "candidate 填 package.json 精确版本做校验；insiders/dev 填覆写版本（如 1.0.0-insiders.1）"
         required: true
         type: string
 

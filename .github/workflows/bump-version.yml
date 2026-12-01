@@ -8,15 +8,15 @@ on:
   workflow_dispatch:
     inputs:
       html_binding_version:
-        description: 'New version for html-binding (3-package fixed group); leave empty to skip'
+        description: "New version for html-binding (3-package fixed group); leave empty to skip"
         required: false
         type: string
-        default: ''
+        default: ""
       unit_comparison_viewer_version:
-        description: 'New version for unit-comparison-viewer; leave empty to skip'
+        description: "New version for unit-comparison-viewer; leave empty to skip"
         required: false
         type: string
-        default: ''
+        default: ""
 
 permissions:
   contents: write

@@ -31,7 +31,7 @@ npm install --save-exact "@univerkit/binding-engine@rc" "@univerkit/html-view@rc
 下面的函数展示三个必要输入；`loadEngine` 的实现取决于应用的授权与服务配置。
 
 ```ts
-import { renderHtmlView, type RenderHtmlViewOptions } from "@univerkit/html-view-renderer/render";
+import { renderHtmlView, type RenderHtmlViewOptions } from "@univerkit/html-view-renderer";
 
 export function createPreview(
   container: HTMLElement,

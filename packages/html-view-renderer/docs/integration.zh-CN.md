@@ -92,7 +92,7 @@ SDK 内置 iframe 程序并负责握手。Vite 只用于启动示例，不需要
 
 ```ts
 import { BindingEngine } from "@univerkit/binding-engine";
-import { renderHtmlView } from "@univerkit/html-view-renderer/render";
+import { renderHtmlView } from "@univerkit/html-view-renderer";
 import { BrowserCollaborationSocketService } from "@univerjs-pro/collaboration-client-ui";
 
 const unitId = import.meta.env.VITE_UNIT_ID as string;

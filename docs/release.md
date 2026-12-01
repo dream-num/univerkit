@@ -4,18 +4,18 @@ UniverKit uses a two-stage **Insider -> Public Promote** release pipeline with i
 
 ## Release Units
 
-| Target (`target`) | Packages | Immutable Release Tag |
-| :--- | :--- | :--- |
-| `html-binding` | `@univerkit/binding-engine`, `@univerkit/html-view`, `@univerkit/html-view-renderer` (fixed version group) | `html-binding-v<version>` |
-| `unit-comparison-viewer` | `@univerkit/unit-comparison-viewer` | `unit-comparison-viewer-v<version>` |
+| Target (`target`)        | Packages                                                                                                   | Immutable Release Tag               |
+| :----------------------- | :--------------------------------------------------------------------------------------------------------- | :---------------------------------- |
+| `html-binding`           | `@univerkit/binding-engine`, `@univerkit/html-view`, `@univerkit/html-view-renderer` (fixed version group) | `html-binding-v<version>`           |
+| `unit-comparison-viewer` | `@univerkit/unit-comparison-viewer`                                                                        | `unit-comparison-viewer-v<version>` |
 
 ## Release Channels (`Release to Insider NPM`)
 
-| `channel` | Allowed Branch | `version` Semantics | Promotable to Public npm |
-| :--- | :--- | :--- | :--- |
-| `candidate` | `main` or `release/*` | **Assert**: must match `package.json` (`X.Y.Z`, `-rc.N`, `-beta.N`) | **Yes** |
-| `insiders` | `main` only | **Override**: `X.Y.Z-insiders.<suffix>` | **No** |
-| `dev` | Feature branch only | **Override**: `X.Y.Z-dev.<suffix>` | **No** |
+| `channel`   | Allowed Branch        | `version` Semantics                                                 | Promotable to Public npm |
+| :---------- | :-------------------- | :------------------------------------------------------------------ | :----------------------- |
+| `candidate` | `main` or `release/*` | **Assert**: must match `package.json` (`X.Y.Z`, `-rc.N`, `-beta.N`) | **Yes**                  |
+| `insiders`  | `main` only           | **Override**: `X.Y.Z-insiders.<suffix>`                             | **No**                   |
+| `dev`       | Feature branch only   | **Override**: `X.Y.Z-dev.<suffix>`                                  | **No**                   |
 
 ## Publishing & Promoting a Candidate Release
 

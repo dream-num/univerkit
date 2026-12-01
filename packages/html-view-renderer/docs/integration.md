@@ -92,7 +92,7 @@ The SDK embeds the iframe program and owns the handshake. Vite serves this examp
 
 ```ts
 import { BindingEngine } from "@univerkit/binding-engine";
-import { renderHtmlView } from "@univerkit/html-view-renderer/render";
+import { renderHtmlView } from "@univerkit/html-view-renderer";
 import { BrowserCollaborationSocketService } from "@univerjs-pro/collaboration-client-ui";
 
 const unitId = import.meta.env.VITE_UNIT_ID as string;

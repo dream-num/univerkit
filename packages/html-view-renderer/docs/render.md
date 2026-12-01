@@ -8,7 +8,7 @@ This integration function receives the container, template URL, and `loadEngine`
 The integration guide supplies a complete Engine loader; the SDK does not infer connection configuration.
 
 ```ts
-import { renderHtmlView, type RenderHtmlViewOptions } from "@univerkit/html-view-renderer/render";
+import { renderHtmlView, type RenderHtmlViewOptions } from "@univerkit/html-view-renderer";
 
 export async function loadPreview(
   container: HTMLElement,
