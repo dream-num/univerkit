@@ -1,40 +1,52 @@
 name: Release to Insider NPM
-run-name: Release (${{ inputs.channel }}) ${{ inputs.target }}
+run-name: Release (${{ inputs.channel }})${{ inputs.html_binding && ' [html-binding]' || '' }}${{ inputs.unit_comparison_viewer && ' [unit-comparison-viewer]' || '' }}
 
-# Unified release entrypoint for UniverKit NPM packages.
-# Operators only pick the target and channel; the exact version is resolved automatically
-# and displayed in the GitHub Actions job summary:
-# - candidate: reads exact version from package.json (promotable to public npm).
-# - insiders:  derives <X.Y.Z>-insiders.<YYYYMMDD>-<short-sha> from main (internal only).
-# - dev:       derives <X.Y.Z>-dev.<YYYYMMDD>-<short-sha> from a feature branch (internal only).
+# Unified release entrypoint aligned with univer-rs form layout:
+# 1. Release channel at top (candidate / insiders / dev).
+# 2. Component checkboxes grouped together.
+# 3. Optional version overrides grouped at bottom (insiders/dev only; rejected in candidate mode).
 # Never creates a Git tag; immutable tags are created only after Promote Public NPM succeeds.
 
 on:
   workflow_dispatch:
     inputs:
-      target:
-        description: "Release unit to publish (html-binding = 3-package fixed group)"
-        required: true
-        type: choice
-        default: html-binding
-        options:
-          - html-binding
-          - unit-comparison-viewer
       channel:
-        description: "candidate (from package.json, promotable) | insiders (main snapshot) | dev (feature branch snapshot)"
+        description: "Release channel (candidate: from package.json, promotable | insiders: main | dev: feature branch)"
         required: true
         type: choice
-        default: insiders
+        default: candidate
         options:
-          - insiders
           - candidate
+          - insiders
           - dev
+      # --- Component checkboxes grouped together ---
+      html_binding:
+        description: "Publish HTML Binding (3-package fixed group)"
+        required: true
+        type: boolean
+        default: true
+      unit_comparison_viewer:
+        description: "Publish Unit Comparison Viewer"
+        required: true
+        type: boolean
+        default: true
+      # --- Optional overrides grouped at bottom (insiders / dev only) ---
+      html_binding_override:
+        description: "HTML Binding version override (insiders/dev only; leave empty to auto-derive)"
+        required: false
+        type: string
+        default: ""
+      unit_comparison_viewer_override:
+        description: "Unit Comparison Viewer version override (insiders/dev only; leave empty to auto-derive)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-insider-${{ inputs.target }}-${{ inputs.channel }}-${{ github.ref }}
+  group: release-insider-${{ inputs.channel }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -57,72 +69,93 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - name: Resolve target packages and exact version
+      - name: Resolve selected targets and exact versions
         id: resolve
         env:
-          TARGET: ${{ inputs.target }}
           CHANNEL: ${{ inputs.channel }}
+          HTML_BINDING: ${{ inputs.html_binding }}
+          UNIT_COMPARISON_VIEWER: ${{ inputs.unit_comparison_viewer }}
+          HTML_BINDING_OVERRIDE: ${{ inputs.html_binding_override }}
+          UNIT_COMPARISON_VIEWER_OVERRIDE: ${{ inputs.unit_comparison_viewer_override }}
           SHORT_SHA: ${{ github.sha }}
         run: |
           node --input-type=module -e '
             import {appendFileSync, readFileSync} from "node:fs";
 
-            const target = process.env.TARGET;
             const channel = process.env.CHANNEL;
             const shortSha = (process.env.SHORT_SHA || "").slice(0, 7);
+            const dateStamp = new Date().toISOString().slice(0, 10).replace(/-/gu, "");
 
-            const targetMap = {
-              "html-binding": [
-                "packages/binding-engine",
-                "packages/html-view",
-                "packages/html-view-renderer",
-              ],
-              "unit-comparison-viewer": [
-                "packages/unit-comparison-viewer",
-              ],
-            };
+            const units = [
+              {
+                key: "html_binding",
+                label: "html-binding",
+                enabled: process.env.HTML_BINDING === "true",
+                override: (process.env.HTML_BINDING_OVERRIDE || "").trim(),
+                dirs: [
+                  "packages/binding-engine",
+                  "packages/html-view",
+                  "packages/html-view-renderer",
+                ],
+              },
+              {
+                key: "unit_comparison_viewer",
+                label: "unit-comparison-viewer",
+                enabled: process.env.UNIT_COMPARISON_VIEWER === "true",
+                override: (process.env.UNIT_COMPARISON_VIEWER_OVERRIDE || "").trim(),
+                dirs: ["packages/unit-comparison-viewer"],
+              },
+            ];
 
-            const dirs = targetMap[target];
-            if (!dirs) {
-              console.error(`Unsupported target: ${target}`);
-              process.exit(1);
-            }
-
-            const primaryManifest = JSON.parse(readFileSync(`${dirs[0]}/package.json`, "utf8"));
-            const pkgVersion = primaryManifest.version;
-            const baseMatch = /^(\d+\.\d+\.\d+)/u.exec(pkgVersion);
-            if (!baseMatch) {
-              console.error(`Invalid base SemVer in ${dirs[0]}/package.json: ${pkgVersion}`);
-              process.exit(1);
-            }
-
-            const now = new Date();
-            const dateStamp = now.toISOString().slice(0, 10).replace(/-/gu, "");
-            let resolvedVersion;
             if (channel === "candidate") {
-              resolvedVersion = pkgVersion;
-            } else if (channel === "insiders") {
-              resolvedVersion = `${baseMatch[1]}-insiders.${dateStamp}-${shortSha}`;
-            } else if (channel === "dev") {
-              resolvedVersion = `${baseMatch[1]}-dev.${dateStamp}-${shortSha}`;
-            } else {
-              console.error(`Unsupported channel: ${channel}`);
+              for (const u of units) {
+                if (u.override) {
+                  console.error(`Version overrides are not allowed in candidate mode (${u.key}_override="${u.override}").`);
+                  process.exit(1);
+                }
+              }
+            }
+
+            const selected = units.filter(u => u.enabled);
+            if (selected.length === 0) {
+              console.error("Select at least one component to publish.");
               process.exit(1);
             }
 
-            appendFileSync(
-              process.env.GITHUB_OUTPUT,
-              `packages=${dirs.join(",")}\nversion=${resolvedVersion}\n`,
-            );
+            const summaryLines = [];
+            for (const u of selected) {
+              const pkgVersion = JSON.parse(readFileSync(`${u.dirs[0]}/package.json`, "utf8")).version;
+              const baseMatch = /^(\d+\.\d+\.\d+)/u.exec(pkgVersion);
+              if (!baseMatch) {
+                console.error(`Invalid base SemVer in ${u.dirs[0]}/package.json: ${pkgVersion}`);
+                process.exit(1);
+              }
+              let resolved;
+              if (channel === "candidate") {
+                resolved = pkgVersion;
+              } else if (u.override) {
+                resolved = u.override;
+              } else if (channel === "insiders") {
+                resolved = `${baseMatch[1]}-insiders.${dateStamp}-${shortSha}`;
+              } else if (channel === "dev") {
+                resolved = `${baseMatch[1]}-dev.${dateStamp}-${shortSha}`;
+              } else {
+                console.error(`Unsupported channel: ${channel}`);
+                process.exit(1);
+              }
+              u.resolvedVersion = resolved;
+              appendFileSync(
+                process.env.GITHUB_OUTPUT,
+                `${u.key}_enabled=true\n${u.key}_version=${resolved}\n${u.key}_packages=${u.dirs.join(",")}\n`,
+              );
+              summaryLines.push(`- \`${u.label}\`: \`${resolved}\` (${u.dirs.map(d => `\`${d}\``).join(", ")})`);
+              console.log(`Resolved ${u.label} (${channel}) -> ${resolved}`);
+            }
+
             appendFileSync(
               process.env.GITHUB_STEP_SUMMARY,
-              `## Resolved Release Plan\n\n` +
-              `- Target: \`${target}\`\n` +
-              `- Channel: \`${channel}\`\n` +
-              `- Resolved Version: \`${resolvedVersion}\`\n` +
-              `- Packages: ${dirs.map(d => `\`${d}\``).join(", ")}\n\n`,
+              `## Resolved Release Plan\n\n- Channel: \`${channel}\`\n${summaryLines.join("\n")}\n\n`,
             );
-            console.log(`Resolved ${target} (${channel}) -> ${resolvedVersion}`);
           '
 
       - name: Install dependencies
@@ -134,11 +167,63 @@ jobs:
       - name: Test
         run: pnpm test
 
-      - name: Pack, verify, publish to Insider NPM, and upload receipt
+      - name: Publish HTML Binding to Insider NPM
+        if: steps.resolve.outputs.html_binding_enabled == 'true'
+        id: pub_html
         uses: dream-num/release-actions/publish-npm-insider@v1
         env:
           INSIDER_TOKEN: ${{ secrets.NPM_TOKEN }}
         with:
-          packages: ${{ steps.resolve.outputs.packages }}
+          packages: ${{ steps.resolve.outputs.html_binding_packages }}
           channel: ${{ inputs.channel }}
-          version: ${{ steps.resolve.outputs.version }}
+          version: ${{ steps.resolve.outputs.html_binding_version }}
+          upload-receipt: "false"
+
+      - name: Preserve HTML Binding receipt
+        if: steps.resolve.outputs.html_binding_enabled == 'true'
+        run: cp "${{ steps.pub_html.outputs.receipt-path }}" .release/receipt/html-binding-receipt.json
+
+      - name: Publish Unit Comparison Viewer to Insider NPM
+        if: steps.resolve.outputs.unit_comparison_viewer_enabled == 'true'
+        id: pub_viewer
+        uses: dream-num/release-actions/publish-npm-insider@v1
+        env:
+          INSIDER_TOKEN: ${{ secrets.NPM_TOKEN }}
+        with:
+          packages: ${{ steps.resolve.outputs.unit_comparison_viewer_packages }}
+          channel: ${{ inputs.channel }}
+          version: ${{ steps.resolve.outputs.unit_comparison_viewer_version }}
+          upload-receipt: "false"
+
+      - name: Preserve Unit Comparison Viewer receipt
+        if: steps.resolve.outputs.unit_comparison_viewer_enabled == 'true'
+        run: cp "${{ steps.pub_viewer.outputs.receipt-path }}" .release/receipt/unit-comparison-viewer-receipt.json
+
+      - name: Merge receipts into insider-receipt.json
+        run: |
+          node --input-type=module -e '
+            import {existsSync, readFileSync, writeFileSync} from "node:fs";
+
+            const parts = [
+              ".release/receipt/html-binding-receipt.json",
+              ".release/receipt/unit-comparison-viewer-receipt.json",
+            ].filter(existsSync).map(p => JSON.parse(readFileSync(p, "utf8")));
+
+            if (parts.length === 0) {
+              console.error("No receipts generated.");
+              process.exit(1);
+            }
+            const merged = {
+              ...parts[0],
+              packages: parts.flatMap(r => r.packages),
+            };
+            writeFileSync(".release/receipt/insider-receipt.json", JSON.stringify(merged, null, 2) + "\n", "utf8");
+          '
+
+      - name: Upload insider receipt artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: insider-release-v1-${{ github.run_attempt }}
+          path: .release/receipt/insider-receipt.json
+          if-no-files-found: error
+          retention-days: 30
