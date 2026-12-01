@@ -27,5 +27,5 @@ UniverKit uses a two-stage **Insider -> Public Promote** release pipeline with i
    - Install and smoke-test the candidate packages from Insider NPM.
    - If a defect is found: ask an organization maintainer to unpublish the version slot from Insider NPM -> fix the code keeping the same version (on `main`, or on an on-demand `release/<version>` branch if `main` has unrelated commits) -> re-run Step 2.
 4. **Promote to Public npm**:
-   - Dispatch `.github/workflows/promote-public.yml` (`Promote Public NPM`) from `main` with `target` and `version`.
-   - The workflow resolves the latest valid Insider receipt, verifies exact tarball SHA-512 digests, publishes to `https://registry.npmjs.org/` via GitHub-hosted runner + npm OIDC Trusted Publisher (with Provenance), and creates the immutable tag `<target>-v<version>` at the exact verified commit.
+   - Dispatch `.github/workflows/promote-public.yml` (`Promote Public NPM`) from `main` and fill in `html_binding_version` and/or `unit_comparison_viewer_version` (leave empty to skip; selected units promote in parallel).
+   - Each job resolves the latest valid Insider receipt, verifies exact tarball SHA-512 digests, publishes to `https://registry.npmjs.org/` via GitHub-hosted runner + npm OIDC Trusted Publisher (with Provenance), and creates the immutable tag `<target>-v<version>` at the exact verified commit.
