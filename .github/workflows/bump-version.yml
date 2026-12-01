@@ -1,7 +1,7 @@
 name: Bump Release Version
 run-name: Bump versions
 
-# Unified multi-module version bump form (aligned with dream-num/release-standards):
+# Unified multi-module version bump form:
 # - Top section: one bump dropdown per release unit (unchanged | patch | minor | major | custom).
 # - Bottom section: corresponding custom SemVer inputs (only when bump=custom).
 # Automatic patch/minor/major bumps are only allowed from a stable X.Y.Z version.
@@ -9,7 +9,6 @@ run-name: Bump versions
 on:
   workflow_dispatch:
     inputs:
-      # --- Dropdowns grouped at top ---
       html_binding:
         description: "HTML Binding bump (3-package fixed group)"
         required: true
@@ -32,14 +31,13 @@ on:
           - "minor · X.(Y+1).0"
           - "major · (X+1).0.0"
           - custom
-      # --- Custom exact version inputs grouped at bottom ---
       html_binding_custom:
         description: "HTML Binding custom version (e.g. 1.0.0-rc.2 or 1.0.0, only when bump=custom)"
         required: false
         type: string
         default: ""
       unit_comparison_viewer_custom:
-        description: "Unit Comparison Viewer custom version (e.g. 0.1.0-rc.1 or 0.1.0, only when bump=custom)"
+        description: "Unit Comparison Viewer custom version (e.g. 1.0.0-rc.2 or 1.0.0, only when bump=custom)"
         required: false
         type: string
         default: ""
@@ -59,148 +57,19 @@ jobs:
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    env:
-      HTML_BINDING: ${{ inputs.html_binding }}
-      HTML_BINDING_CUSTOM: ${{ inputs.html_binding_custom }}
-      UNIT_COMPARISON_VIEWER: ${{ inputs.unit_comparison_viewer }}
-      UNIT_COMPARISON_VIEWER_CUSTOM: ${{ inputs.unit_comparison_viewer_custom }}
-      BUMP_BRANCH: automation/bump-release-version
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - name: Checkout main
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
 
-      - name: Compute and apply version updates
-        id: apply
-        run: |
-          node --input-type=module -e '
-            import {readFileSync, writeFileSync, appendFileSync} from "node:fs";
-
-            const stablePattern = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/u;
-            const candidatePattern = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(alpha|beta|rc)\.[0-9A-Za-z.-]+)?$/u;
-
-            const modules = [
-              {
-                name: "html-binding",
-                choice: process.env.HTML_BINDING || "unchanged",
-                custom: (process.env.HTML_BINDING_CUSTOM || "").trim(),
-                files: [
-                  "packages/binding-engine/package.json",
-                  "packages/html-view/package.json",
-                  "packages/html-view-renderer/package.json",
-                ],
-              },
-              {
-                name: "unit-comparison-viewer",
-                choice: process.env.UNIT_COMPARISON_VIEWER || "unchanged",
-                custom: (process.env.UNIT_COMPARISON_VIEWER_CUSTOM || "").trim(),
-                files: ["packages/unit-comparison-viewer/package.json"],
-              },
-            ];
-
-            function normalizeChoice(choice) {
-              if (choice === "unchanged" || choice === "custom") return choice;
-              if (choice.startsWith("patch")) return "patch";
-              if (choice.startsWith("minor")) return "minor";
-              if (choice.startsWith("major")) return "major";
-              throw new Error(`Unsupported bump option: ${choice}`);
-            }
-
-            const updates = [];
-            for (const mod of modules) {
-              const kind = normalizeChoice(mod.choice);
-              if (kind === "unchanged") {
-                if (mod.custom) {
-                  throw new Error(`Leave ${mod.name} custom version empty when bump is unchanged.`);
-                }
-                continue;
-              }
-              const current = JSON.parse(readFileSync(mod.files[0], "utf8")).version;
-              let next;
-              if (kind === "custom") {
-                if (!mod.custom || !candidatePattern.test(mod.custom)) {
-                  throw new Error(`Invalid custom version for ${mod.name}: "${mod.custom}".`);
-                }
-                next = mod.custom;
-              } else {
-                if (mod.custom) {
-                  throw new Error(`Leave ${mod.name} custom version empty when bump=${kind} (use custom for explicit versions).`);
-                }
-                const match = stablePattern.exec(current);
-                if (!match) {
-                  throw new Error(
-                    `${mod.name} is on prerelease "${current}". Automatic "${kind}" bump is ambiguous; select custom and specify the exact target version.`,
-                  );
-                }
-                let [major, minor, patch] = match.slice(1).map(Number);
-                if (kind === "major") { major += 1; minor = 0; patch = 0; }
-                else if (kind === "minor") { minor += 1; patch = 0; }
-                else { patch += 1; }
-                next = `${major}.${minor}.${patch}`;
-              }
-
-              if (next === current) {
-                throw new Error(`${mod.name} target version "${next}" equals current version "${current}".`);
-              }
-
-              for (const file of mod.files) {
-                const pkg = JSON.parse(readFileSync(file, "utf8"));
-                pkg.version = next;
-                writeFileSync(file, JSON.stringify(pkg, null, 2) + "\n", "utf8");
-              }
-              updates.push({ name: mod.name, from: current, to: next });
-            }
-
-            if (updates.length === 0) {
-              console.error("Select at least one module to bump.");
-              process.exit(1);
-            }
-
-            const summary = updates.map(u => `${u.name}@${u.to}`).join(", ");
-            const lines = updates.map(u => `- \`${u.name}\`: \`${u.from}\` -> \`${u.to}\``).join("\n");
-            appendFileSync(process.env.GITHUB_OUTPUT, `summary=${summary}\n`);
-            appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Version Bump\n\n${lines}\n`);
-            console.log(`Updated: ${summary}`);
-          '
-
-      - name: Commit, open PR, and enable squash auto-merge
-        env:
-          SUMMARY: ${{ steps.apply.outputs.summary }}
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -C "$BUMP_BRANCH"
-          git add packages/*/package.json
-          git commit -m "chore(release): bump ${SUMMARY}"
-          git push --force-with-lease -u origin "$BUMP_BRANCH"
-
-          number="$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --head "$BUMP_BRANCH" --state open --json number --jq '.[0].number // empty')"
-          if [[ -z "$number" ]]; then
-            url="$(gh pr create \
-              --repo "$GITHUB_REPOSITORY" \
-              --base main \
-              --head "$BUMP_BRANCH" \
-              --title "chore(release): bump ${SUMMARY}" \
-              --body "Automated version bump for ${SUMMARY}.")"
-            number="$(gh pr view "$url" --repo "$GITHUB_REPOSITORY" --json number --jq .number)"
-          else
-            gh pr edit "$number" --repo "$GITHUB_REPOSITORY" \
-              --title "chore(release): bump ${SUMMARY}" \
-              --body "Automated version bump for ${SUMMARY}."
-          fi
-
-          gh pr merge "$number" \
-            --repo "$GITHUB_REPOSITORY" \
-            --auto \
-            --squash \
-            --delete-branch \
-            --match-head-commit "$(git rev-parse HEAD)" || echo "Auto-merge not enabled on this repository; PR #${number} is ready to merge."
+      - name: Bump release units and open auto-merge PR
+        uses: dream-num/release-actions/bump-npm-versions@v1
+        with:
+          config: .github/release-units.json
+          inputs: ${{ toJSON(inputs) }}
+          token: ${{ secrets.GITHUB_TOKEN }}

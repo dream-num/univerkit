@@ -1,0 +1,4 @@
+{
+  "html_binding": ["packages/binding-engine", "packages/html-view", "packages/html-view-renderer"],
+  "unit_comparison_viewer": ["packages/unit-comparison-viewer"]
+}
