@@ -1,42 +1,75 @@
 name: Promote Public NPM
-run-name: Promote ${{ inputs.target }}@${{ inputs.version }}
+run-name: Promote${{ inputs.html_binding_version && format(' html-binding@{0}', inputs.html_binding_version) || '' }}${{ inputs.unit_comparison_viewer_version && format(' unit-comparison-viewer@{0}', inputs.unit_comparison_viewer_version) || '' }}
 
-# Promotes a verified Insider NPM candidate to public npmjs.org.
+# Promotes one or more verified Insider NPM release units to public npmjs.org in parallel.
+# Leave any version input empty to skip that release unit.
 # - Runs on GitHub-hosted public runner (ubuntu-latest) for npm OIDC Provenance.
 # - Resolves the latest valid insider-receipt.json on main or release/* without pre-tagging.
-# - Creates the immutable Git tag (<target>-v<version>) ONLY AFTER public promotion succeeds.
+# - Creates immutable Git tags (<target>-v<version>) ONLY AFTER public promotion succeeds.
 
 on:
   workflow_dispatch:
     inputs:
-      target:
-        description: "Release unit to promote to public npm"
-        required: true
-        type: choice
-        default: html-binding
-        options:
-          - html-binding
-          - unit-comparison-viewer
-      version:
-        description: "Exact candidate version already verified on Insider NPM (e.g. 1.0.0-rc.1 or 1.0.0)"
-        required: true
+      html_binding_version:
+        description: "Candidate version of html-binding to promote (e.g. 1.0.0-rc.1 or 1.0.0); leave empty to skip"
+        required: false
         type: string
+        default: ""
+      unit_comparison_viewer_version:
+        description: "Candidate version of unit-comparison-viewer to promote (e.g. 0.1.0-rc.0 or 0.1.0); leave empty to skip"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: write
   id-token: write
 
 concurrency:
-  group: promote-public-npm-${{ inputs.target }}
+  group: promote-public-npm
   cancel-in-progress: false
 
 jobs:
-  promote:
+  plan:
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.build.outputs.matrix }}
+    steps:
+      - name: Build promotion matrix for selected targets
+        id: build
+        env:
+          HTML_BINDING_VERSION: ${{ inputs.html_binding_version }}
+          UNIT_COMPARISON_VIEWER_VERSION: ${{ inputs.unit_comparison_viewer_version }}
+        run: |
+          node --input-type=module -e '
+            import {appendFileSync} from "node:fs";
+
+            const targets = [];
+            const htmlVersion = (process.env.HTML_BINDING_VERSION || "").trim();
+            const viewerVersion = (process.env.UNIT_COMPARISON_VIEWER_VERSION || "").trim();
+
+            if (htmlVersion) targets.push({ target: "html-binding", version: htmlVersion });
+            if (viewerVersion) targets.push({ target: "unit-comparison-viewer", version: viewerVersion });
+
+            if (targets.length === 0) {
+              console.error("Provide at least one target version to promote.");
+              process.exit(1);
+            }
+            appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify({ include: targets })}\n`);
+          '
+
+  promote:
+    needs: plan
+    runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    name: Promote ${{ matrix.target }}@${{ matrix.version }}
     steps:
       - uses: actions/setup-node@v4
         with:
@@ -49,8 +82,8 @@ jobs:
       - name: Build static producer policy for target and channel
         id: policy
         env:
-          TARGET: ${{ inputs.target }}
-          RELEASE_VERSION: ${{ inputs.version }}
+          TARGET: ${{ matrix.target }}
+          RELEASE_VERSION: ${{ matrix.version }}
         run: |
           set -euo pipefail
           if [[ "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -106,7 +139,7 @@ jobs:
         with:
           repository: ${{ github.repository }}
           workflow: release.yml
-          version: ${{ inputs.version }}
+          version: ${{ matrix.version }}
           producer: ${{ steps.policy.outputs.producer }}
 
       - name: Promote verified Insider tarballs to public npm
@@ -121,7 +154,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: public-promotion-${{ inputs.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: public-promotion-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: .promotion/batch/batch-result.json
           include-hidden-files: true
           if-no-files-found: warn
@@ -134,7 +167,7 @@ jobs:
 
       - name: Create and push immutable release tag
         env:
-          TARGET_TAG: ${{ inputs.target }}-v${{ inputs.version }}
+          TARGET_TAG: ${{ matrix.target }}-v${{ matrix.version }}
           TARGET_COMMIT: ${{ steps.source.outputs.commit }}
         run: |
           set -euo pipefail
