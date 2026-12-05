@@ -17,7 +17,10 @@ import { UniverProFormulaEnginePlugin } from "@univerjs-pro/engine-formula";
 import { UniverLicensePlugin } from "@univerjs-pro/license";
 import type { BindingUniverFactory } from "./types.js";
 
-// 无应用身份、凭据或来源策略；socketService 沿用 SDK 配置，由使用环境选择。
+/**
+ * Default Univer factory without application identity, credentials, or origin policy.
+ * `socketService` follows the provided collaboration client config and host environment.
+ */
 export const createDefaultBindingUniver: BindingUniverFactory = (collaborationClientConfig) => {
   const univer = new Univer({
     locale: LocaleType.EN_US,

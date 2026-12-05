@@ -26,14 +26,32 @@ export interface HtmlViewState extends BindingHostState {
   readonly inspecting: boolean;
 }
 export interface RenderHtmlViewOptions {
+  /** Application-provided host element; the application controls its dimensions. */
   container: HTMLElement;
+  /** UI language for the built-in Inspector and diagnostics. Defaults to `"en-US"`. */
   locale?: HtmlViewLocale;
+  /** Complete HTML template string to render inside the sandboxed iframe. */
   html: string;
+  /**
+   * Authorizes access to `unitId`, configures collaboration, and returns a loaded Engine.
+   * Respect `signal` and dispose any unfinished instance on cancellation or failure.
+   * Once resolved, the view owns the Engine's disposal; do not share it with another view.
+   */
   loadEngine: (unitId: string, signal: AbortSignal) => Promise<BindingEnginePort>;
+  /** Optional network policy for external resources and media inside the sandboxed iframe. */
   policy?: { allowedOrigins?: readonly string[]; mediaSources?: readonly string[] };
+  /**
+   * Called for asynchronous rendering, loading, and binding errors so the host can surface them
+   * instead of leaving an empty view. Does not replace catching rejections from `ready` or
+   * explicit handle methods.
+   */
   onError?: (error: Error) => void;
 }
 export interface HtmlViewHandle {
+  /**
+   * Resolves when the iframe runtime completes its handshake (does not guarantee all Unit data
+   * has arrived). Rejects if the handshake times out; handle rejections separately from `onError`.
+   */
   readonly ready: Promise<void>;
   readonly inspect: {
     open(options?: BindingInspectOptions): Promise<void>;

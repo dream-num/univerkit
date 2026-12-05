@@ -115,7 +115,7 @@ export async function buildPackage(root = process.cwd()) {
         emitDtsOnly: true,
         generator: "oxc",
         sourcemap: false,
-        compilerOptions: { declarationMap: false, sourceMap: false, removeComments: true },
+        compilerOptions: { declarationMap: false, sourceMap: false, removeComments: false },
       }),
     ],
     oxc: { exclude: [/\.js$/u, /\.d\.[cm]?ts$/u] },
