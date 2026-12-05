@@ -13,11 +13,11 @@ Release units are declared in `.github/release-units.json`. PR CI (`CI/quality`)
 
 ## Release Channels (`Release to Insider NPM`)
 
-| `channel`   | Allowed Branch        | Version Semantics                                                                           | Promotable to Public npm |
-| :---------- | :-------------------- | :------------------------------------------------------------------------------------------ | :----------------------- |
+| `channel`   | Allowed Branch        | Version Semantics                                                                               | Promotable to Public npm |
+| :---------- | :-------------------- | :---------------------------------------------------------------------------------------------- | :----------------------- |
 | `candidate` | `main` or `release/*` | Uses exact `package.json` version (`X.Y.Z`, `-rc.N`, `-beta.N`, `-alpha.N`); overrides rejected | **Yes**                  |
-| `insiders`  | `main` only           | Auto-derives `<X.Y.Z>-insiders.<YYYYMMDD>-<7sha>`, or uses optional `*_override`            | **No**                   |
-| `dev`       | Feature branch only   | Auto-derives `<X.Y.Z>-dev.<YYYYMMDD>-<7sha>`, or uses optional `*_override`                 | **No**                   |
+| `insiders`  | `main` only           | Auto-derives `<X.Y.Z>-insiders.<YYYYMMDD>-<7sha>`, or uses optional `*_override`                | **No**                   |
+| `dev`       | Feature branch only   | Auto-derives `<X.Y.Z>-dev.<YYYYMMDD>-<7sha>`, or uses optional `*_override`                     | **No**                   |
 
 ## Publishing & Promoting a Candidate Release
 
