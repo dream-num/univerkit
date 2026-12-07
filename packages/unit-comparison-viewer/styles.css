@@ -1,4 +1,4 @@
-@source "./dist";
+@source "./lib/es";
 
 @theme {
   --color-background: #ffffff;

@@ -106,7 +106,7 @@ pnpm add @univerkit/unit-comparison-viewer@rc
 
 ### 样式与暗色模式
 
-`@univerkit/unit-comparison-viewer/styles.css` 包含 `@source "./dist";`、默认 Tailwind v4 `@theme` 语义变量、`[data-unit-comparison-viewer="true"][data-dark-mode="true"]` 下的暗色变量覆盖，以及原生渲染容器的精简样式规则。
+`@univerkit/unit-comparison-viewer/styles.css` 包含 `@source "./lib/es";`、默认 Tailwind v4 `@theme` 语义变量、`[data-unit-comparison-viewer="true"][data-dark-mode="true"]` 下的暗色变量覆盖，以及原生渲染容器的精简样式规则。
 
 - 请在 Tailwind CSS（`@import "tailwindcss";` 或 `@import "tailwindcss/utilities.css";`）之后导入 `@univerkit/unit-comparison-viewer/styles.css`。
 - 可在宿主样式表中覆盖语义色变量（如 `--color-background`、`--color-card`、`--color-border`、`--color-diff-insert`、`--color-diff-delete`、`--color-diff-update` 等）。
@@ -198,7 +198,7 @@ export type UnitComparisonUniverFactory = (
 ## 限制与排查
 
 - **两侧快照均为空（`unitData: null`）**：对于 Sheet 比对，如果 `left.unitData` 和 `right.unitData` 均为 `null`，组件会直接显示内联的无效载荷提示，不调用 `createUniver`。单侧缺失时，缺失侧会显示占位提示且不创建 Univer 实例。
-- **样式丢失或工具类未生效**：确认 `@import "@univerkit/unit-comparison-viewer/styles.css";` 经过了 Tailwind CSS v4 处理管线，使 `@source "./dist";` 得以扫描产物目录。
+- **样式丢失或工具类未生效**：确认 `@import "@univerkit/unit-comparison-viewer/styles.css";` 经过了 Tailwind CSS v4 处理管线，使 `@source "./lib/es";` 得以扫描产物目录。
 - **高度塌陷或滚动异常**：组件根节点使用 `h-full min-h-0 flex-1`，请确保祖先容器具有明确高度约束（如 `h-screen`、`h-[600px]` 或带 `min-h-0` 的 flex/grid 链）。
 - **多份 Univer 实例或 DI 报错**：检查 lockfile 是否只解析了一份 `@univerjs/core` 及同版本 `@univerjs/*` / `@univerjs-pro/*`，并确保 `createUniver` 每次调用都返回全新的 Univer 实例，不要在左右两栏之间复用同一实例。
 - **Sheet 视图按需加载**：表格比对视图通过动态 `import()` 懒加载，非 Sheet 场景不会提前执行 Sheet Facade 注册逻辑。
@@ -215,7 +215,7 @@ pnpm --filter @univerkit/unit-comparison-viewer test
 
 ## 分发内容
 
-npm 包包含 ES 模块产物（`dist/index.js` 及 `dist/chunks/` 下的懒加载分块）、TypeScript 类型声明（`dist/index.d.ts`）与 `styles.css`，不包含源码与 source map。
+npm 包包含 ES 模块产物（`lib/es/index.js`）、CommonJS 产物（`lib/cjs/index.cjs`）、多语言子路径模块（`lib/es/locale/*`、`lib/cjs/locale/*`）、TypeScript 类型声明（`lib/types/`）与 `styles.css`，不包含源码与 source map。
 
 ## 许可证
 
