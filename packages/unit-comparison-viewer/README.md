@@ -107,7 +107,7 @@ The host `createUniver` factory is the integration seam for applications with di
 
 ### Styling and dark mode
 
-`@univerkit/unit-comparison-viewer/styles.css` defines `@source "./dist";`, default Tailwind v4 `@theme` design tokens, dark-mode variable overrides on `[data-unit-comparison-viewer="true"][data-dark-mode="true"]`, and native host chrome overrides.
+`@univerkit/unit-comparison-viewer/styles.css` defines `@source "./lib/es";`, default Tailwind v4 `@theme` design tokens, dark-mode variable overrides on `[data-unit-comparison-viewer="true"][data-dark-mode="true"]`, and native host chrome overrides.
 
 - Import `@univerkit/unit-comparison-viewer/styles.css` after Tailwind CSS (`@import "tailwindcss";` or `@import "tailwindcss/utilities.css";`).
 - You can override the semantic color tokens (`--color-background`, `--color-card`, `--color-border`, `--color-diff-insert`, `--color-diff-delete`, `--color-diff-update`, and related tokens) in your application stylesheet.
@@ -199,7 +199,7 @@ export type UnitComparisonUniverFactory = (
 ## Limits and troubleshooting
 
 - **Both sides missing (`unitData: null`)**: For Sheet comparisons, if both `left.unitData` and `right.unitData` are `null`, the viewer renders an inline invalid-payload notice without invoking `createUniver`. For a single missing side, the missing pane displays a "Not present" placeholder and does not allocate a Univer instance.
-- **Unstyled layout or missing utility classes**: Ensure `@import "@univerkit/unit-comparison-viewer/styles.css";` is loaded by a Tailwind CSS v4 pipeline so `@source "./dist";` is processed.
+- **Unstyled layout or missing utility classes**: Ensure `@import "@univerkit/unit-comparison-viewer/styles.css";` is loaded by a Tailwind CSS v4 pipeline so `@source "./lib/es";` is processed.
 - **Collapsed height / broken scrolling**: The root viewer uses `h-full min-h-0 flex-1`; make sure ancestor containers establish a definite height (`h-screen`, `h-[600px]`, or a flex/grid chain with `min-h-0`).
 - **Multiple Univer instances or DI errors**: Verify your lockfile resolves a single copy of `@univerjs/core` and matching `@univerjs/*` / `@univerjs-pro/*` versions, and ensure `createUniver` creates a fresh Univer instance per call rather than reusing a shared instance across panes.
 - **Univer Sheet lazy loading**: The Sheet comparison view is loaded lazily via dynamic `import()` so Doc, Slide, Base, and Board consumers do not execute Sheet facade setup unless a Sheet Unit is rendered.
@@ -216,7 +216,7 @@ pnpm --filter @univerkit/unit-comparison-viewer test
 
 ## Distribution
 
-ES modules (`dist/index.js` with lazy chunks under `dist/chunks/`), TypeScript declarations (`dist/index.d.ts`), and `styles.css` are included; source files and source maps are not.
+ES modules (`lib/es/index.js`), CommonJS (`lib/cjs/index.cjs`), locale subpath modules (`lib/es/locale/*`, `lib/cjs/locale/*`), TypeScript declarations (`lib/types/`), and `styles.css` are included; source files and source maps are not.
 
 ## License
 

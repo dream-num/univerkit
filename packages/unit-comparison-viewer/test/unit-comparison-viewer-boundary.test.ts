@@ -1,5 +1,5 @@
 import { readFile, readdir } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const comparisonRoot = resolve(import.meta.dirname, "../src");
@@ -12,6 +12,7 @@ describe("UnitComparisonViewer dependency boundary", () => {
       readonly dependencies?: Readonly<Record<string, string>>;
       readonly devDependencies?: Readonly<Record<string, string>>;
       readonly peerDependencies?: Readonly<Record<string, string>>;
+      readonly exports?: Readonly<Record<string, string | Readonly<{ import?: string }>>>;
     };
     const runtimeDependencies = Object.keys(packageJson.dependencies ?? {});
     expect(
@@ -35,7 +36,10 @@ describe("UnitComparisonViewer dependency boundary", () => {
     expect(Object.values(declaredDependencies)).not.toContain("workspace:*");
 
     const styles = await readFile(resolve(comparisonRoot, "../styles.css"), "utf8");
-    expect(styles).toContain('@source "./dist";');
+    const rootExport = packageJson.exports?.["."];
+    const esmEntry = typeof rootExport === "object" ? rootExport.import : undefined;
+    expect(esmEntry).toBe("./lib/es/index.js");
+    expect(styles).toContain(`@source "${dirname(esmEntry!)}";`);
   });
 
   it("keeps workflow, transport decoding, and host composition outside comparison", async () => {
