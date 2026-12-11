@@ -144,8 +144,6 @@ jobs:
 
       - name: Promote verified Insider tarballs to public npm
         uses: dream-num/release-actions/promote-npm@v1
-        env:
-          INSIDER_TOKEN: ${{ secrets.NPM_TOKEN }}
         with:
           batch: ${{ steps.source.outputs.batch }}
           mode: submit
