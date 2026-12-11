@@ -57,6 +57,9 @@ jobs:
       - name: Check
         run: pnpm check
 
+      - name: Lint release workflows
+        uses: dream-num/release-actions/lint-release-workflows@v1
+
       - name: Test
         run: pnpm test
 
