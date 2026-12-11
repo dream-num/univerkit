@@ -73,8 +73,6 @@ jobs:
 
       - name: Publish selected release units to Insider NPM
         uses: dream-num/release-actions/publish-npm-insider@v1
-        env:
-          INSIDER_TOKEN: ${{ secrets.NPM_TOKEN }}
         with:
           config: .github/release-units.json
           inputs: ${{ toJSON(inputs) }}
