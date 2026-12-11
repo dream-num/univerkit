@@ -118,7 +118,7 @@ npm install "@univerjs-pro/collaboration-client-ui@^1.6.0"
 
 三个数据绑定包按同一版本一起发布，包间依赖锁定该次发布的精确版本。上面的 `@rc` 选择当前 rc 发布，`--save-exact` 将解析出的精确版本写入应用依赖；需要其他通道时，把 `@rc` 换成同一次发布的精确版本号。Univer/Pro 依赖仍使用 `^1.6.0`。
 
-本文工具链使用 Node.js 24+，浏览器示例需使用 Vite 等打包工具。现代 npm 会安装声明的 Univer peer dependencies；若包管理器不自动安装 peer，请安装本包 `package.json` 中列出的依赖。Univer 和 Pro 的 peer 范围为 `^1.6.0`，应用锁文件应保持一组兼容的 SDK。该范围不代表对所有未来版本的兼容承诺。
+本文工具链使用 Node.js 24+，浏览器示例需使用 Vite 等打包工具。现代 npm 会安装声明的 Univer peer dependencies；若包管理器不自动安装 peer，请安装本包 `package.json` 中列出的依赖。Univer 和 Pro 的 peer 范围为 `^1.6.0 || ^1.7.0-alpha.0`，应用锁文件应保持一组兼容的 SDK。该范围不代表对所有未来版本的兼容承诺。
 
 需要已有工作簿 ID（`unitId`）、子表的稳定 ID（`sheetId`，不是标签名称），以及部署好的 Univer 协同服务。宿主提供登录会话、授权和所需 Pro 许可证。本包不创建后端或实现登录。浏览器示例假定已登录的应用将 `/universer-api` 代理到该服务，包括 WebSocket 升级和 session-ticket 请求；请按部署调整 URL 与 SDK 鉴权配置。
 

@@ -84,7 +84,7 @@ pnpm add @univerkit/unit-comparison-viewer@rc
 ### Peer dependencies and supported environments
 
 - **Runtime**: Browser environment with React `>=18 <20`, React DOM `>=18 <20`, and Tailwind CSS `>=4`.
-- **Univer SDK (`^1.6.0`)**:
+- **Univer SDK (`^1.6.0 || ^1.7.0-alpha.0`)**:
   - Core and rendering: `@univerjs/core`, `@univerjs/ui`, `@univerjs/drawing`, `@univerjs/engine-formula`, `@univerjs/engine-render`, `@univerjs/docs-ui`
   - Sheets: `@univerjs/sheets`, `@univerjs/sheets-ui`, `@univerjs/sheets-conditional-formatting`, `@univerjs/sheets-filter`, `@univerjs/sheets-formula`, `@univerjs/sheets-numfmt`, `@univerjs/sheets-table`
   - Univer Pro: `@univerjs-pro/bases`, `@univerjs-pro/boards`, `@univerjs-pro/boards-ui`, `@univerjs-pro/edit-history-ui`, `@univerjs-pro/slides`, `@univerjs-pro/slides-ui`

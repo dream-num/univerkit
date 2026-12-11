@@ -83,7 +83,7 @@ pnpm add @univerkit/unit-comparison-viewer@rc
 ### Peer 依赖与运行环境
 
 - **运行环境**：浏览器环境，需要 React `>=18 <20`、React DOM `>=18 <20` 和 Tailwind CSS `>=4`。
-- **Univer SDK（`^1.6.0`）**：
+- **Univer SDK（`^1.6.0 || ^1.7.0-alpha.0`）**：
   - 核心与渲染：`@univerjs/core`、`@univerjs/ui`、`@univerjs/drawing`、`@univerjs/engine-formula`、`@univerjs/engine-render`、`@univerjs/docs-ui`
   - 表格：`@univerjs/sheets`、`@univerjs/sheets-ui`、`@univerjs/sheets-conditional-formatting`、`@univerjs/sheets-filter`、`@univerjs/sheets-formula`、`@univerjs/sheets-numfmt`、`@univerjs/sheets-table`
   - Univer Pro：`@univerjs-pro/bases`、`@univerjs-pro/boards`、`@univerjs-pro/boards-ui`、`@univerjs-pro/edit-history-ui`、`@univerjs-pro/slides`、`@univerjs-pro/slides-ui`
