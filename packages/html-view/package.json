@@ -1,6 +1,6 @@
 {
   "name": "@univerkit/html-view",
-  "version": "1.0.0-rc.2",
+  "version": "1.0.0-rc.3",
   "description": "Declarative HTML cell binding syntax and parsing for Univer.",
   "license": "Apache-2.0",
   "repository": {

@@ -1,6 +1,6 @@
 {
   "name": "@univerkit/unit-comparison-viewer",
-  "version": "1.0.0-rc.3",
+  "version": "1.0.0-rc.4",
   "description": "Read-only side-by-side React viewer for Univer Sheet, Doc, Slide, Base, and Board unit comparisons.",
   "license": "Apache-2.0",
   "repository": {
