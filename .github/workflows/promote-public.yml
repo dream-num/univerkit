@@ -170,3 +170,15 @@ jobs:
         with:
           tag: ${{ matrix.target }}-v${{ matrix.version }}
           commit: ${{ steps.source.outputs.commit }}
+
+      - name: Notify Public NPM release channel
+        if: always()
+        continue-on-error: true
+        uses: dream-num/release-actions/notify-release@v1
+        with:
+          event: public-promote
+          status: ${{ job.status }}
+          product: univerkit/${{ matrix.target }}
+          version: ${{ matrix.version }}
+          batch-result-path: .promotion/batch/batch-result.json
+          wecom-public-webhook-key: ${{ secrets.WECOM_RELEASE_WEBHOOK_KEY }}
