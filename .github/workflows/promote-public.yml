@@ -22,6 +22,7 @@ on:
         default: ""
 
 permissions:
+  actions: read
   contents: write
   id-token: write
 
@@ -147,6 +148,11 @@ jobs:
         with:
           batch: ${{ steps.source.outputs.batch }}
           mode: submit
+          source-repo: ${{ github.repository }}
+          source-run-id: ${{ steps.source.outputs.run-id }}
+          source-run-attempt: ${{ steps.source.outputs.attempt }}
+          source-commit: ${{ steps.source.outputs.commit }}
+          source-ref: ${{ github.ref }}
 
       - name: Upload promotion evidence (no tarballs)
         if: always()
