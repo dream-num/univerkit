@@ -77,3 +77,14 @@ jobs:
         with:
           config: .github/release-units.json
           inputs: ${{ toJSON(inputs) }}
+
+      - name: Notify Insider NPM release channel
+        if: always()
+        continue-on-error: true
+        uses: dream-num/release-actions/notify-release@v1
+        with:
+          event: insider-publish
+          status: ${{ job.status }}
+          product: univerkit
+          channel: ${{ inputs.channel }}
+          wecom-insider-webhook-key: ${{ secrets.WECOM_INSIDER_NPM_WEBHOOK_KEY }}
