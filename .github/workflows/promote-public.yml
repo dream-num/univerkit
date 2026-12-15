@@ -11,12 +11,12 @@ on:
   workflow_dispatch:
     inputs:
       html_binding_version:
-        description: "Candidate version of html-binding to promote (e.g. 1.0.0-rc.1 or 1.0.0); leave empty to skip"
+        description: "Candidate version of html-binding to promote (e.g. 1.0.0-alpha.1, 1.0.0-rc.1, or 1.0.0); leave empty to skip"
         required: false
         type: string
         default: ""
       unit_comparison_viewer_version:
-        description: "Candidate version of unit-comparison-viewer to promote (e.g. 1.0.0-rc.1 or 1.0.0); leave empty to skip"
+        description: "Candidate version of unit-comparison-viewer to promote (e.g. 1.0.0-alpha.1, 1.0.0-rc.1, or 1.0.0); leave empty to skip"
         required: false
         type: string
         default: ""
@@ -72,108 +72,30 @@ jobs:
       matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
     name: Promote ${{ matrix.target }}@${{ matrix.version }}
     steps:
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
 
-      - name: Install npm with OIDC dist-tag support
-        working-directory: ${{ runner.temp }}
-        run: npm install --global npm@11.21.0 --registry=https://registry.npmjs.org/ --ignore-scripts --userconfig=/dev/null
-
-      - name: Build static producer policy for target and channel
-        id: policy
-        env:
-          TARGET: ${{ matrix.target }}
-          RELEASE_VERSION: ${{ matrix.version }}
-        run: |
-          set -euo pipefail
-          if [[ "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            DIST_TAG="latest"
-          elif [[ "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(rc|beta)\.[0-9A-Za-z.-]+$ ]]; then
-            DIST_TAG="${BASH_REMATCH[4]}"
-          else
-            echo "Version must be a promotable SemVer (X.Y.Z, -rc.<n>, or -beta.<n>); got $RELEASE_VERSION" >&2
-            exit 1
-          fi
-
-          if [[ "$TARGET" == "html-binding" ]]; then
-            POLICY=$(node -e '
-              const tag = process.argv[1];
-              console.log(JSON.stringify({
-                repository: "dream-num/univerkit",
-                workflow: ".github/workflows/release.yml",
-                event: "workflow_dispatch",
-                allowedRefs: ["refs/heads/main", "refs/heads/release/*"],
-                publishJob: "publish",
-                versionPackage: "@univerkit/binding-engine",
-                packages: [
-                  { name: "@univerkit/binding-engine", tag },
-                  { name: "@univerkit/html-view", tag },
-                  { name: "@univerkit/html-view-renderer", tag }
-                ]
-              }));
-            ' "$DIST_TAG")
-          elif [[ "$TARGET" == "unit-comparison-viewer" ]]; then
-            POLICY=$(node -e '
-              const tag = process.argv[1];
-              console.log(JSON.stringify({
-                repository: "dream-num/univerkit",
-                workflow: ".github/workflows/release.yml",
-                event: "workflow_dispatch",
-                allowedRefs: ["refs/heads/main", "refs/heads/release/*"],
-                publishJob: "publish",
-                versionPackage: "@univerkit/unit-comparison-viewer",
-                packages: [
-                  { name: "@univerkit/unit-comparison-viewer", tag }
-                ]
-              }));
-            ' "$DIST_TAG")
-          else
-            echo "Unsupported target: $TARGET" >&2
-            exit 1
-          fi
-          echo "producer=$POLICY" >> "$GITHUB_OUTPUT"
-
-      - id: source
-        name: Resolve latest valid Insider receipt for version
-        uses: dream-num/release-actions/resolve-npm-source-run@v1
-        with:
-          repository: ${{ github.repository }}
-          workflow: release.yml
-          version: ${{ matrix.version }}
-          producer: ${{ steps.policy.outputs.producer }}
-
-      - name: Promote verified Insider tarballs to public npm
+      - id: promote
+        name: Promote verified Insider tarballs to public npm
         uses: dream-num/release-actions/promote-npm@v1
         with:
-          batch: ${{ steps.source.outputs.batch }}
+          version: ${{ matrix.version }}
           mode: submit
-          source-repo: ${{ github.repository }}
-          source-run-id: ${{ steps.source.outputs.run-id }}
-          source-run-attempt: ${{ steps.source.outputs.attempt }}
-          source-commit: ${{ steps.source.outputs.commit }}
-          source-ref: ${{ github.ref }}
-
-      - name: Upload promotion evidence (no tarballs)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: public-promotion-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: .promotion/batch/batch-result.json
-          include-hidden-files: true
-          if-no-files-found: warn
-          retention-days: 30
+          source-workflow: release.yml
+          publish-job: publish
+          unit: ${{ matrix.target }}
 
       - name: Checkout repository for immutable release tagging
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Create and push immutable release tag
         uses: dream-num/release-actions/tag-release@v1
         with:
-          tag: ${{ matrix.target }}-v${{ matrix.version }}
-          commit: ${{ steps.source.outputs.commit }}
+          tag: ${{ matrix.target }}-v${{ steps.promote.outputs.version }}
+          commit: ${{ steps.promote.outputs.commit }}
 
       - name: Notify Public NPM release channel
         if: always()
@@ -183,5 +105,6 @@ jobs:
           event: public-promote
           status: ${{ job.status }}
           product: univerkit/${{ matrix.target }}
-          version: ${{ matrix.version }}
+          version: ${{ steps.promote.outputs.version || matrix.version }}
+          channel: ${{ steps.promote.outputs.dist-tag }}
           batch-result-path: .promotion/batch/batch-result.json
