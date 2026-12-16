@@ -59,7 +59,7 @@ flowchart LR
 
 In a browser deployment the local host calls Engine, and HTML View Renderer provides messaging between the iframe page and host. In a Node.js deployment Engine runs server-side; the application supplies authenticated browser-to-host transport and selects an SDK socket service suitable for Node. Each engine in either option owns an independent Headless Univer instance.
 
-Groups represent deployment locations, not a requirement to run Engine and the collaboration service in the same process. In a server deployment the collaboration service can also run on another server. The example below demonstrates a browser host; the server deployment diagram does not imply that this package includes a remote access service.
+Groups represent deployment locations, not a requirement to run Engine and the collaboration service in the same process. In a server deployment the collaboration service can also run on another server. The examples below cover browser and Node.js hosts; the server deployment diagram does not imply that this package includes a remote access service.
 
 ## Usage flow
 
@@ -113,7 +113,10 @@ sequenceDiagram
 
 ```sh
 npm install --save-exact "@univerkit/binding-engine@rc"
+# Browser deployments
 npm install "@univerjs-pro/collaboration-client-ui@^1.6.0"
+# Node.js deployments
+npm install "@univerjs-pro/collaboration-client-node@^1.6.0"
 ```
 
 The three data binding packages are released together, with internal dependencies pinned to that exact release version. Above, `@rc` selects the current rc release and `--save-exact` records the resolved version in your application; for another channel, replace `@rc` with the same exact release version for each package. Univer/Pro dependencies still use `^1.6.0`.
@@ -180,6 +183,102 @@ export async function editCell(unitId: string, sheetId: string) {
     console.error("Save failed; retry cell.save().", error);
   }
   return cell;
+}
+```
+
+## Complete Node.js example
+
+In a Node.js deployment, send authentication headers through `collaborationClientConfig.customHeaders` together with `NodeCollaborationSocketService` and `UniverCollaborationClientNodePlugin` from `@univerjs-pro/collaboration-client-node`:
+
+- Set `collaborationClientConfig.socketService` to `NodeCollaborationSocketService`. Its constructor registers an `HTTPService` interceptor that attaches every entry in `customHeaders` to collaboration HTTP requests (such as snapshot, block, and authorization requests). Other socket services do not read `customHeaders` and ignore it without a warning.
+- Supply a custom `createUniver` factory that registers `UniverCollaborationClientNodePlugin` instead of calling `createDefaultBindingUniver`. `createDefaultBindingUniver` registers `@univerjs/network`'s `WebSocketService` for `ISocketService`, which does not send `customHeaders` on WebSocket handshakes; registering `UniverCollaborationClientNodePlugin` on top of `createDefaultBindingUniver` registers `ISocketService` twice and throws `QuantityCheckError`.
+- `UniverCollaborationClientNodePlugin` registers `NodeWebSocketService` for `ISocketService`, passing `customHeaders` to the `ws` WebSocket handshake.
+
+For full Node.js collaboration setup and plugin options (such as licensing and worker calculation), see [Collaborative editing in Node.js](https://docs.univer.ai/guides/sheets/getting-started/node-collaboration).
+
+> **Known limit:** Until [dream-num/univer-pro#6405](https://github.com/dream-num/univer-pro/issues/6405) is fixed, `NodeCollaborationSocketService` does not request a WebSocket session ticket from `wsSessionTicketUrl`. Against a self-hosted collaboration service that requires a session ticket, this Node.js setup can `load()` a workbook over HTTP, but WebSocket handshakes are rejected with HTTP 401 and `flush()` does not resolve.
+
+Save this as `binding-node.ts`. Pass a host-authorized `unitId`, `sheetId`, `serverOrigin` (for example `http://127.0.0.1:3010`), and `authHeaders` matching your server's authentication middleware (for example `{ cookie: "session=..." }` or `{ authorization: "Bearer ..." }`).
+
+```ts
+import { BindingEngine, type BindingUniverFactory } from "@univerkit/binding-engine";
+import { UniverCollaborationPlugin } from "@univerjs-pro/collaboration";
+import { UniverCollaborationClientPlugin } from "@univerjs-pro/collaboration-client";
+import {
+  NodeCollaborationSocketService,
+  UniverCollaborationClientNodePlugin,
+} from "@univerjs-pro/collaboration-client-node";
+import { UniverProFormulaEnginePlugin } from "@univerjs-pro/engine-formula";
+import { UniverLicensePlugin } from "@univerjs-pro/license";
+import {
+  IAuthzIoService,
+  IMentionIOService,
+  IUndoRedoService,
+  LocaleType,
+  Univer,
+} from "@univerjs/core";
+import { FUniver } from "@univerjs/core/facade";
+import { UniverDocsPlugin } from "@univerjs/docs";
+import { UniverRenderEnginePlugin } from "@univerjs/engine-render";
+import { UniverNetworkPlugin } from "@univerjs/network";
+import { UniverSheetsPlugin } from "@univerjs/sheets";
+import { UniverSheetsFormulaPlugin } from "@univerjs/sheets-formula";
+
+const createNodeBindingUniver: BindingUniverFactory = (collaborationClientConfig) => {
+  const univer = new Univer({
+    locale: LocaleType.EN_US,
+    locales: { [LocaleType.EN_US]: {} },
+    override: [
+      [IAuthzIoService, null],
+      [IUndoRedoService, null],
+      [IMentionIOService, null],
+    ],
+  });
+  try {
+    univer.registerPlugin(UniverLicensePlugin);
+    univer.registerPlugin(UniverRenderEnginePlugin);
+    univer.registerPlugin(UniverDocsPlugin);
+    univer.registerPlugin(UniverSheetsPlugin);
+    univer.registerPlugin(UniverProFormulaEnginePlugin);
+    univer.registerPlugin(UniverSheetsFormulaPlugin);
+    univer.registerPlugin(UniverNetworkPlugin);
+    univer.registerPlugin(UniverCollaborationPlugin);
+    univer.registerPlugin(UniverCollaborationClientPlugin, collaborationClientConfig);
+    univer.registerPlugin(UniverCollaborationClientNodePlugin);
+    return { univer, univerAPI: FUniver.newAPI(univer) };
+  } catch (error) {
+    univer.dispose();
+    throw error;
+  }
+};
+
+export async function readCellOnNode(
+  unitId: string,
+  sheetId: string,
+  serverOrigin: string,
+  authHeaders: Record<string, string>,
+) {
+  const base = `${serverOrigin}/universer-api`;
+  const wsOrigin = serverOrigin.replace(/^http/, "ws");
+  const engine = new BindingEngine({
+    unitId,
+    createUniver: createNodeBindingUniver,
+    collaborationClientConfig: {
+      socketService: NodeCollaborationSocketService,
+      customHeaders: authHeaders,
+      snapshotServerUrl: `${base}/snapshot`,
+      collabSubmitChangesetUrl: `${base}/comb`,
+      collabWebSocketUrl: `${wsOrigin}/universer-api/comb/connect`,
+      wsSessionTicketUrl: `${base}/user/session-ticket`,
+      authzUrl: `${base}/authz`,
+    },
+  });
+  try {
+    await engine.load();
+    return engine.getCellState({ sheetId, row: 0, col: 0 });
+  } finally {
+    engine.dispose();
+  }
 }
 ```
 
@@ -326,7 +425,7 @@ declare class BindingEngine implements IDisposable {
 
 ## Univer factory
 
-The exported `createDefaultBindingUniver(config)` installs headless sheets, formula calculation, networking, and collaboration. A custom `BindingUniverFactory` synchronously receives the collaboration config and returns `{ univer, univerAPI }` using the SDK `createUniver` return type. Configure application identity, licensing, and reference policy there as needed, retaining all required headless/collaboration services. Ownership transfers to Engine; do not share one Univer instance between engines.
+The exported `createDefaultBindingUniver(config)` installs headless sheets, formula calculation, networking (binding `ISocketService` to `@univerjs/network`'s `WebSocketService`), and collaboration. A custom `BindingUniverFactory` synchronously receives the collaboration config and returns `{ univer, univerAPI }` using the SDK `createUniver` return type. Configure application identity, licensing, reference policy, or Node.js socket plugins there as needed (see [Complete Node.js example](#complete-nodejs-example)), retaining all required headless/collaboration services. Ownership transfers to Engine; do not share one Univer instance between engines.
 
 ## Change subscriptions
 
