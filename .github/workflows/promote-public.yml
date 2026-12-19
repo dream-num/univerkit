@@ -23,7 +23,7 @@ on:
 
 permissions:
   actions: read
-  contents: write
+  contents: read
   id-token: write
 
 concurrency:
@@ -37,6 +37,8 @@ jobs:
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
     outputs:
       matrix: ${{ steps.build.outputs.matrix }}
     steps:
@@ -67,6 +69,10 @@ jobs:
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
@@ -82,6 +88,7 @@ jobs:
         with:
           version: ${{ matrix.version }}
           mode: submit
+          skip-retire: "true"
           source-workflow: release.yml
           publish-job: publish
           unit: ${{ matrix.target }}
@@ -97,14 +104,49 @@ jobs:
           tag: ${{ matrix.target }}-v${{ steps.promote.outputs.version }}
           commit: ${{ steps.promote.outputs.commit }}
 
-      - name: Notify Public NPM release channel
+      - name: Notify Public NPM release channel (submitted)
         if: always()
         continue-on-error: true
         uses: dream-num/release-actions/notify-release@v1
         with:
           event: public-promote
           status: ${{ job.status }}
-          product: univerkit/${{ matrix.target }}
+          product: univerkit/${{ matrix.target }} (submitted)
           version: ${{ steps.promote.outputs.version || matrix.version }}
           channel: ${{ steps.promote.outputs.dist-tag }}
-          batch-result-path: .promotion/batch/batch-result.json
+          batch-result-path: ${{ steps.promote.outputs.batch-result-path }}
+
+  finalize:
+    name: Finalize Public NPM (visibility & retire)
+    needs: promote
+    if: ${{ needs.promote.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Download promotion evidence
+        uses: actions/download-artifact@v8
+        with:
+          pattern: public-promotion-*
+          path: .promotion/evidence
+
+      - id: finalize
+        name: Wait for public npm visibility and retire Insider artifacts
+        uses: dream-num/release-actions/finalize-public-promotion@v1
+        with:
+          batch-result-paths: .promotion/evidence
+          retire-insider: "true"
+
+      - name: Notify Public NPM release channel (finalize)
+        if: always()
+        continue-on-error: true
+        uses: dream-num/release-actions/notify-release@v1
+        with:
+          event: public-promote
+          status: ${{ job.status }}
+          product: ${{ job.status == 'success' && 'univerkit (public available)' || 'univerkit (finalize)' }}
+          version: ${{ inputs.html_binding_version && inputs.unit_comparison_viewer_version && format('{0}, {1}', inputs.html_binding_version, inputs.unit_comparison_viewer_version) || inputs.html_binding_version || inputs.unit_comparison_viewer_version }}
+          summary: "${{ job.status == 'success' && format('Confirmed visible on public npm ({0} packages); retired {1} Insider packages ({2} already retired).', steps.finalize.outputs.verified-count || '0', steps.finalize.outputs.retired-count || '0', steps.finalize.outputs.already-retired-count || '0') || '' }}"
