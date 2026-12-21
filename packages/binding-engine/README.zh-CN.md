@@ -59,7 +59,7 @@ flowchart LR
 
 浏览器部署由本地宿主调用 Engine，HTML View Renderer 提供 iframe 页面与宿主之间的消息通信。Node.js 部署将 Engine 放在服务端，应用自行提供浏览器到宿主的鉴权传输，并选择适合 Node 的 SDK socket service。两种方案中的每个 Engine 都拥有独立的 Headless Univer 实例。
 
-分组表示部署位置，不要求 Engine 与协同服务处于同一进程；服务端部署时，协同服务也可以位于另一台服务器。下方示例演示浏览器宿主，上面的服务器部署图不代表本包内置了远程访问服务。
+分组表示部署位置，不要求 Engine 与协同服务处于同一进程；服务端部署时，协同服务也可以位于另一台服务器。下方示例分别演示浏览器与 Node.js 宿主，上面的服务器部署图不代表本包内置了远程访问服务。
 
 ## 使用流程
 
@@ -113,7 +113,10 @@ sequenceDiagram
 
 ```sh
 npm install --save-exact "@univerkit/binding-engine@rc"
+# 浏览器部署
 npm install "@univerjs-pro/collaboration-client-ui@^1.6.0"
+# Node.js 部署
+npm install "@univerjs-pro/collaboration-client-node@^1.6.0"
 ```
 
 三个数据绑定包按同一版本一起发布，包间依赖锁定该次发布的精确版本。上面的 `@rc` 选择当前 rc 发布，`--save-exact` 将解析出的精确版本写入应用依赖；需要其他通道时，把 `@rc` 换成同一次发布的精确版本号。Univer/Pro 依赖仍使用 `^1.6.0`。
@@ -180,6 +183,102 @@ export async function editCell(unitId: string, sheetId: string) {
     console.error("Save failed; retry cell.save().", error);
   }
   return cell;
+}
+```
+
+## 完整 Node.js 示例
+
+在 Node.js 部署中，通过 `collaborationClientConfig.customHeaders` 传递认证头，并配合 `@univerjs-pro/collaboration-client-node` 提供的 `NodeCollaborationSocketService` 和 `UniverCollaborationClientNodePlugin` 使用：
+
+- 将 `collaborationClientConfig.socketService` 设为 `NodeCollaborationSocketService`。它在构造函数中向 `HTTPService` 注册拦截器，将 `customHeaders` 中的每一项写入协同 HTTP 请求（如 snapshot、block、authz 请求）。换成其他 socket service 时，`customHeaders` 不会生效，也不会产生任何提示。
+- 提供自定义 `createUniver` 工厂并注册 `UniverCollaborationClientNodePlugin`，不要直接使用 `createDefaultBindingUniver`。`createDefaultBindingUniver` 会将 `ISocketService` 注册为 `@univerjs/network` 的 `WebSocketService`，该实现不会在 WebSocket 握手时携带 `customHeaders`；在其基础上再注册 `UniverCollaborationClientNodePlugin` 则会重复注册 `ISocketService` 并抛出 `QuantityCheckError`。
+- `UniverCollaborationClientNodePlugin` 将 `ISocketService` 注册为 `NodeWebSocketService`，在 `ws` WebSocket 握手阶段携带 `customHeaders`。
+
+完整的 Node.js 协同配置与插件选项（例如许可证和 Worker 计算）见[协同在 Node.js 环境下的使用示例](https://docs.univer.ai/zh-CN/guides/sheets/getting-started/node-collaboration)。
+
+> **已知限制**：在 [dream-num/univer-pro#6405](https://github.com/dream-num/univer-pro/issues/6405) 修复前，`NodeCollaborationSocketService` 不会向 `wsSessionTicketUrl` 请求 WebSocket session ticket。连接要求校验 session ticket 的自托管协同服务时，按以下方式组装的 Node.js Engine 可以正常 `load()` 工作簿，但 WebSocket 握手会返回 HTTP 401，`flush()` 不会返回。
+
+将以下代码保存为 `binding-node.ts`，传入宿主已授权的 `unitId`、`sheetId`、`serverOrigin`（例如 `http://127.0.0.1:3010`）以及匹配服务端鉴权中间件的 `authHeaders`（例如 `{ cookie: "session=..." }` 或 `{ authorization: "Bearer ..." }`）。
+
+```ts
+import { BindingEngine, type BindingUniverFactory } from "@univerkit/binding-engine";
+import { UniverCollaborationPlugin } from "@univerjs-pro/collaboration";
+import { UniverCollaborationClientPlugin } from "@univerjs-pro/collaboration-client";
+import {
+  NodeCollaborationSocketService,
+  UniverCollaborationClientNodePlugin,
+} from "@univerjs-pro/collaboration-client-node";
+import { UniverProFormulaEnginePlugin } from "@univerjs-pro/engine-formula";
+import { UniverLicensePlugin } from "@univerjs-pro/license";
+import {
+  IAuthzIoService,
+  IMentionIOService,
+  IUndoRedoService,
+  LocaleType,
+  Univer,
+} from "@univerjs/core";
+import { FUniver } from "@univerjs/core/facade";
+import { UniverDocsPlugin } from "@univerjs/docs";
+import { UniverRenderEnginePlugin } from "@univerjs/engine-render";
+import { UniverNetworkPlugin } from "@univerjs/network";
+import { UniverSheetsPlugin } from "@univerjs/sheets";
+import { UniverSheetsFormulaPlugin } from "@univerjs/sheets-formula";
+
+const createNodeBindingUniver: BindingUniverFactory = (collaborationClientConfig) => {
+  const univer = new Univer({
+    locale: LocaleType.EN_US,
+    locales: { [LocaleType.EN_US]: {} },
+    override: [
+      [IAuthzIoService, null],
+      [IUndoRedoService, null],
+      [IMentionIOService, null],
+    ],
+  });
+  try {
+    univer.registerPlugin(UniverLicensePlugin);
+    univer.registerPlugin(UniverRenderEnginePlugin);
+    univer.registerPlugin(UniverDocsPlugin);
+    univer.registerPlugin(UniverSheetsPlugin);
+    univer.registerPlugin(UniverProFormulaEnginePlugin);
+    univer.registerPlugin(UniverSheetsFormulaPlugin);
+    univer.registerPlugin(UniverNetworkPlugin);
+    univer.registerPlugin(UniverCollaborationPlugin);
+    univer.registerPlugin(UniverCollaborationClientPlugin, collaborationClientConfig);
+    univer.registerPlugin(UniverCollaborationClientNodePlugin);
+    return { univer, univerAPI: FUniver.newAPI(univer) };
+  } catch (error) {
+    univer.dispose();
+    throw error;
+  }
+};
+
+export async function readCellOnNode(
+  unitId: string,
+  sheetId: string,
+  serverOrigin: string,
+  authHeaders: Record<string, string>,
+) {
+  const base = `${serverOrigin}/universer-api`;
+  const wsOrigin = serverOrigin.replace(/^http/, "ws");
+  const engine = new BindingEngine({
+    unitId,
+    createUniver: createNodeBindingUniver,
+    collaborationClientConfig: {
+      socketService: NodeCollaborationSocketService,
+      customHeaders: authHeaders,
+      snapshotServerUrl: `${base}/snapshot`,
+      collabSubmitChangesetUrl: `${base}/comb`,
+      collabWebSocketUrl: `${wsOrigin}/universer-api/comb/connect`,
+      wsSessionTicketUrl: `${base}/user/session-ticket`,
+      authzUrl: `${base}/authz`,
+    },
+  });
+  try {
+    await engine.load();
+    return engine.getCellState({ sheetId, row: 0, col: 0 });
+  } finally {
+    engine.dispose();
+  }
 }
 ```
 
@@ -326,7 +425,7 @@ declare class BindingEngine implements IDisposable {
 
 ## Univer 工厂
 
-导出的 `createDefaultBindingUniver(config)` 装配 Headless Sheet、公式计算、网络和协同能力。自定义 `BindingUniverFactory` 同步接收协同配置，返回 `{ univer, univerAPI }`，类型复用 SDK `createUniver` 的返回值。可按需在其中配置应用身份、许可证和引用策略，同时保留所需 Headless 与协同服务。实例所有权交给 Engine，不要在多个 Engine 之间共用同一个 Univer 实例。
+导出的 `createDefaultBindingUniver(config)` 装配 Headless Sheet、公式计算、网络（将 `ISocketService` 注册为 `@univerjs/network` 的 `WebSocketService`）和协同能力。自定义 `BindingUniverFactory` 同步接收协同配置，返回 `{ univer, univerAPI }`，类型复用 SDK `createUniver` 的返回值。可按需在其中配置应用身份、许可证、引用策略或 Node.js socket 插件（见[完整 Node.js 示例](#完整-nodejs-示例)），同时保留所需 Headless 与协同服务。实例所有权交给 Engine，不要在多个 Engine 之间共用同一个 Univer 实例。
 
 ## 变化订阅
 
