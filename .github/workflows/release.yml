@@ -105,4 +105,10 @@ jobs:
           event: insider-publish
           status: ${{ job.status }}
           product: univerkit
+          version: >-
+            ${{ steps.pack.outputs.html_binding_version && steps.pack.outputs.unit_comparison_viewer_version && format('html-binding@{0}, unit-comparison-viewer@{1}', steps.pack.outputs.html_binding_version, steps.pack.outputs.unit_comparison_viewer_version) || (steps.pack.outputs.html_binding_version && format('html-binding@{0}', steps.pack.outputs.html_binding_version)) || (steps.pack.outputs.unit_comparison_viewer_version && format('unit-comparison-viewer@{0}', steps.pack.outputs.unit_comparison_viewer_version)) || '' }}
+          package-count: >-
+            ${{ (steps.pack.outputs.html_binding_version && steps.pack.outputs.unit_comparison_viewer_version && '4') || (steps.pack.outputs.html_binding_version && '3') || (steps.pack.outputs.unit_comparison_viewer_version && '1') || '' }}
           channel: ${{ inputs.channel }}
+          summary: >-
+            ${{ job.status == 'success' && format('Published {0} release unit(s) to Insider NPM.', (steps.pack.outputs.html_binding_version && steps.pack.outputs.unit_comparison_viewer_version && '2') || '1') || '' }}
